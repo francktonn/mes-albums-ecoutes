@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journal d'écoute</title>
+<meta name="description" content="Carnet d'écoute : note chaque titre de tes albums sur 10, classe ton top, ajoute la pochette et garde la moyenne de chaque album.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23121211'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23dcd8cf' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23c4533f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+/* Mise en page : colonne étroite à gauche (pochette, moyenne, top), liste des titres à droite. Un seul thème sombre, pas de couleur hors accent. */
+:root{--bg:#121211;--panel:#1a1a18;--line:#2d2c29;--text:#dcd8cf;--mute:#8a867d;--accent:#c4533f;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:1px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{display:flex;align-items:baseline;gap:28px;flex-wrap:wrap;max-width:1040px;margin:0 auto;padding:22px 24px 14px;border-bottom:1px solid var(--line)}
+.bar h1{margin:0;font:500 15px/1 var(--mono);letter-spacing:.02em}
+.tabs{display:flex;gap:18px}
+.tab{background:none;border:0;padding:2px 0;color:var(--mute);font:400 13px var(--mono);border-bottom:1px solid transparent}
+.tab[aria-pressed="true"]{color:var(--text);border-bottom-color:var(--text)}
+.tab:hover{color:var(--text)}
+.tools{margin-left:auto;display:flex;gap:16px}
+#status{font:400 12px var(--mono);color:var(--mute)}
+#status.warn{color:var(--accent)}
+</style>
+<header class="bar">
+  <h1>Journal d'écoute</h1>
+  <nav class="tabs" aria-label="Vue">
+    <button class="tab" id="tabFiche" aria-pressed="true">Fiche album</button>
+    <button class="tab" id="tabListe" aria-pressed="false">Tous les albums</button>
+  </nav>
+  <span class="tools"><button class="link" id="btnExport">Exporter</button><button class="link" id="btnImport">Importer</button><button class="link" id="btnLogout" hidden>Déconnexion</button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
+  <span id="status" role="status" aria-live="polite">Chargement…</span>
+</header>
+
+<main style="max-width:1040px;margin:0 auto;padding:0 24px 80px">
+
+<style>
+#viewLogin{max-width:340px;padding-top:56px}
+#viewLogin h2{margin:0 0 6px;font:500 22px/1.3 var(--sans)}
+#viewLogin p{margin:0 0 22px;color:var(--mute);font-size:14px}
+#loginForm{display:flex;flex-direction:column;gap:14px}
+#loginForm input{background:transparent;border:0;border-bottom:1px solid var(--line);padding:8px 2px;font-size:15px}
+#loginForm input:focus{outline:0;border-bottom-color:var(--text)}
+#loginForm .row{display:flex;gap:10px;margin-top:6px}
+#loginMsg{min-height:1.4em;margin-top:14px;font:400 12px var(--mono);color:var(--accent)}
+</style>
+<section id="viewLogin" hidden>
+  <h2>Connexion</h2>
+  <p>Tes albums sont enregistrés dans ton compte et suivent sur tous tes appareils.</p>
+  <form id="loginForm">
+    <input id="loginEmail" type="email" autocomplete="username" placeholder="Adresse e-mail" aria-label="Adresse e-mail" required>
+    <input id="loginPass" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" minlength="6" required>
+    <div class="row">
+      <button class="btn main" type="submit" id="btnLogin">Se connecter</button>
+      <button class="btn" type="button" id="btnSignup">Créer le compte</button>
+    </div>
+  </form>
+  <div id="loginMsg" role="status"></div>
+</section>
+
+
+<style>
+.picker{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:20px 0}
+.picker label{font:400 12px var(--mono);color:var(--mute)}
+select{background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:7px 10px;font:400 13px var(--mono);min-width:260px;max-width:100%}
+select:disabled{opacity:.5}
+.btn{background:transparent;border:1px solid var(--line);border-radius:2px;padding:6px 12px;font:400 12px var(--mono);color:var(--text)}
+.btn:hover{border-color:var(--mute)}
+.btn.main{background:var(--text);color:var(--bg);border-color:var(--text)}
+.btn.danger:hover{border-color:var(--accent);color:var(--accent)}
+.confirm{display:flex;align-items:center;gap:10px;font:400 12px var(--mono);color:var(--mute)}
+#newForm{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:0 0 20px}
+#newForm input{background:transparent;border:0;border-bottom:1px solid var(--line);padding:6px 2px;min-width:220px;font-size:14px}
+#newForm input:focus{border-bottom-color:var(--text);outline:0}
+</style>
+<section id="viewFiche">
+  <div class="picker">
+    <label for="albumSelect">Album</label>
+    <select id="albumSelect" aria-label="Choisir un album"></select>
+    <button class="btn" id="btnNew">Nouvel album</button>
+    <button class="btn danger" id="btnDel">Supprimer</button>
+    <span class="confirm" id="delConfirm" hidden>
+      <span id="delText"></span>
+      <button class="btn danger" id="delYes">Oui, supprimer</button>
+      <button class="btn" id="delNo">Annuler</button>
+    </span>
+  </div>
+  <form id="newForm" hidden autocomplete="off">
+    <input id="newName" placeholder="Titre de l'album" aria-label="Titre de l'album" required>
+    <input id="newArtist" placeholder="Artiste" aria-label="Artiste">
+    <button class="btn main" type="submit">Créer</button>
+    <button class="btn" type="button" id="newCancel">Annuler</button>
+  </form>
+
+<style>
+.sheet{display:grid;grid-template-columns:260px minmax(0,1fr);gap:48px;align-items:start}
+.side{display:flex;flex-direction:column;gap:22px}
+.cover{width:260px;height:260px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cover span{font:400 12px var(--mono);color:var(--mute);text-align:center;padding:0 24px}
+.cover.drop{border-color:var(--text)}
+.coverbtn{display:flex;gap:16px;margin-top:-12px}
+.link{background:none;border:0;padding:0;font:400 12px var(--mono);color:var(--mute);text-decoration:underline;text-underline-offset:3px}
+.link:hover{color:var(--text)}
+.k{font:400 12px var(--mono);color:var(--mute)}
+.avg{display:flex;align-items:baseline;gap:8px}
+.avg b{font:500 56px/1 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.avg i{font:400 14px var(--mono);color:var(--mute);font-style:normal}
+#avgInfo{margin-top:6px}
+.toplist{list-style:none;margin:8px 0 0;padding:0}
+.toplist li{display:grid;grid-template-columns:2.2ch 1fr auto;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.toplist li:first-child{border-top:1px solid var(--line)}
+.toplist .r{font:500 13px var(--mono);color:var(--accent);font-variant-numeric:tabular-nums}
+.toplist .n{font:400 13px var(--mono);color:var(--mute);font-variant-numeric:tabular-nums}
+.toplist .none{display:block;border:0!important;color:var(--mute);font-size:13px}
+.main-col{min-width:0}
+.head input{display:block;width:100%;background:transparent;border:0;border-bottom:1px solid transparent;padding:2px 0}
+.head input:hover{border-bottom-color:var(--line)}
+.head input:focus{outline:0;border-bottom-color:var(--text)}
+#albumName{font:500 28px/1.25 var(--sans);letter-spacing:-.01em}
+#albumArtist{font:400 16px/1.4 var(--sans);color:var(--mute);margin-top:2px}
+@media (max-width:780px){.sheet{grid-template-columns:1fr;gap:32px}.cover{width:100%;max-width:320px;height:auto;aspect-ratio:1}.coverbtn{margin-top:-12px}}
+</style>
+  <div class="sheet" id="sheet" hidden>
+    <aside class="side">
+      <div>
+        <div class="cover" id="cover" tabindex="0" role="button" aria-label="Ajouter ou changer la pochette"></div>
+        <div class="coverbtn" style="margin-top:10px">
+          <button class="link" id="coverPick">Choisir une image</button>
+          <button class="link" id="coverClear" hidden>Retirer</button>
+        </div>
+        <input type="file" id="coverFile" accept="image/*" hidden>
+      </div>
+      <div>
+        <div class="k">Moyenne</div>
+        <div class="avg"><b id="avg">–</b><i>/10</i></div>
+        <div class="k" id="avgInfo"></div>
+      </div>
+      <div>
+        <div class="k">Mon top</div>
+        <ol class="toplist" id="topList"></ol>
+      </div>
+    </aside>
+
+<style>
+.tracks{width:100%;border-collapse:collapse;margin-top:26px;font-variant-numeric:tabular-nums}
+.tracks th{font:400 12px var(--mono);color:var(--mute);text-align:left;padding:0 0 8px;border-bottom:1px solid var(--text);white-space:nowrap}
+.tracks th.c,.tracks td.c{text-align:center}
+.tracks td{padding:0;border-bottom:1px solid var(--line);vertical-align:middle}
+.tracks .num{font:400 12px var(--mono);color:var(--mute);width:3.2ch;padding-right:8px}
+.tracks input{width:100%;background:transparent;border:0;padding:9px 0;font-size:15px;border-radius:0}
+.tracks input:focus{outline:0;box-shadow:inset 0 -1px 0 var(--text)}
+.tracks input.v{font:400 14px var(--mono);text-align:center}
+.tracks td.cn{width:6.5ch}
+.tracks td.ct{width:5.5ch}
+.tracks input.bad,.tracks input.dup{color:var(--accent);box-shadow:inset 0 -1px 0 var(--accent)}
+.tracks td.cx{width:3ch}
+.x{background:none;border:0;color:var(--mute);font:400 16px var(--mono);padding:4px 6px;line-height:1}
+.x:hover{color:var(--accent)}
+.actions{display:flex;gap:12px;align-items:center;margin-top:14px;flex-wrap:wrap}
+details.bulk{margin-top:18px}
+details.bulk summary{cursor:pointer;font:400 12px var(--mono);color:var(--mute)}
+details.bulk summary:hover{color:var(--text)}
+details.bulk textarea{display:block;width:100%;min-height:130px;margin:10px 0;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:10px;font:400 14px/1.5 var(--mono);resize:vertical}
+details.bulk textarea:focus{outline:0;border-color:var(--mute)}
+.hint{font-size:13px;color:var(--mute);margin:10px 0 0}
+.finder{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.cands{list-style:none;margin:10px 0 0;padding:0}
+.cands button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0;font-size:14px}
+.cands button:hover{color:#fff}
+.cands small{display:block;font:400 12px var(--mono);color:var(--mute)}
+.ro .main-col input,.ro .main-col button,.ro .side button,.ro #cover{pointer-events:none;opacity:.55}
+</style>
+    <section class="main-col">
+      <div class="head">
+        <input id="albumName" aria-label="Titre de l'album" placeholder="Titre de l'album" spellcheck="false">
+        <input id="albumArtist" aria-label="Artiste" placeholder="Artiste" spellcheck="false">
+      </div>
+      <table class="tracks">
+        <thead><tr><th>N°</th><th>Titre</th><th class="c">Note /10</th><th class="c">Top</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="actions">
+        <button class="btn" id="addTrack">Ajouter un titre</button>
+        <button class="btn" id="btnFind">Chercher les titres en ligne</button>
+      </div>
+      <div class="finder" id="finder" hidden>
+        <div class="k" id="finderMsg" role="status"></div>
+        <ul class="cands" id="cands"></ul>
+        <div class="actions" id="finderConfirm" hidden>
+          <span class="k" id="finderConfirmText"></span>
+          <button class="btn main" id="finderYes">Remplacer</button>
+          <button class="btn" id="finderNo">Annuler</button>
+        </div>
+        <p class="hint">Données : MusicBrainz et Cover Art Archive.</p>
+      </div>
+      <details class="bulk" id="bulk">
+        <summary>Ajouter plusieurs titres d'un coup</summary>
+        <textarea id="bulkText" aria-label="Titres, un par ligne" placeholder="Un titre par ligne. Les numéros au début des lignes sont retirés."></textarea>
+        <button class="btn" id="bulkAdd">Ajouter ces titres</button>
+      </details>
+      <p class="hint">Note de 0 à 10, virgule ou point. Top : 1 pour ton titre préféré, 2 pour le suivant. Laisse vide les autres.</p>
+    </section>
+  </div>
+  <p id="emptyMsg" class="hint" hidden style="font-size:15px;padding-top:8px">Aucun album pour l'instant. Crée le premier avec « Nouvel album ».</p>
+</section>
+
+<style>
+.list{width:100%;border-collapse:collapse;margin-top:22px;font-variant-numeric:tabular-nums}
+.list th{font:400 12px var(--mono);color:var(--mute);text-align:left;padding:0 12px 8px 0;border-bottom:1px solid var(--text);white-space:nowrap}
+.list th button{background:none;border:0;padding:0;font:inherit;color:inherit}
+.list th button:hover,.list th button[data-on="1"]{color:var(--text)}
+.list td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.list .th{width:52px}
+.list .th div{width:40px;height:40px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.list .th img{width:100%;height:100%;object-fit:cover;display:block}
+.list .nm{background:none;border:0;padding:0;text-align:left;font:500 15px var(--sans)}
+.list .nm:hover{text-decoration:underline;text-underline-offset:3px}
+.list .art{color:var(--mute)}
+.list .m{font:500 15px var(--mono);text-align:right;padding-right:0}
+.list .p{font:400 13px var(--mono);color:var(--mute)}
+.list th.r{text-align:right;padding-right:0}
+</style>
+<section id="viewListe" hidden>
+  <table class="list">
+    <thead><tr>
+      <th></th>
+      <th><button data-sort="name">Album</button></th>
+      <th><button data-sort="artist">Artiste</button></th>
+      <th><button data-sort="count">Pistes</button></th>
+      <th class="r"><button data-sort="avg">Moyenne /10</button></th>
+    </tr></thead>
+    <tbody id="listRows"></tbody>
+  </table>
+  <p id="listEmpty" class="hint" hidden>Aucun album.</p>
+</section>
+
+</main>
+
+<script>
+/* ---------- Réglages de la synchronisation ----------
+   Colle ici l'adresse (Project URL) et la clé publique (anon / publishable key)
+   de ton projet Supabase. Laisse vide pour garder les données dans le navigateur seulement. */
+var SUPABASE_URL = "";
+var SUPABASE_KEY = "";
+
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var albums=new Map(), currentId=null, view='fiche', store=null, loaded=false, readOnly=false;
+var dirty=new Set(), saving=new Set(), again=new Set(), timers={};
+var sort={key:'avg',dir:-1};
+
+/* ---------- utilitaires ---------- */
+function fmt(n,d){ if(n==null) return '–'; return n.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
+function fmtIn(n){ return n==null?'':String(n).replace('.',','); }
+function newId(){ return 'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+function normalize(d){
+  d=d||{};
+  var tr=Array.isArray(d.tracks)?d.tracks:[];
+  return {
+    name:String(d.name||''), artist:String(d.artist||''), cover:typeof d.cover==='string'?d.cover:'',
+    created:typeof d.created==='number'?d.created:0,
+    tracks:tr.map(function(t){ t=t||{}; return {t:String(t.t||''), n:typeof t.n==='number'?t.n:null, top:typeof t.top==='number'?t.top:null}; })
+  };
+}
+function stats(a){
+  var ns=a.tracks.filter(function(t){return t.n!=null}).map(function(t){return t.n});
+  var avg=ns.length?ns.reduce(function(x,y){return x+y},0)/ns.length:null;
+  return {avg:avg, rated:ns.length, total:a.tracks.length};
+}
+function setStatus(txt,warn){ var s=$('#status'); s.textContent=txt; s.className=warn?'warn':''; }
+function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+function cur(){ return currentId?albums.get(currentId):null; }
+function sortedAlbums(){
+  var arr=[]; albums.forEach(function(a,id){ arr.push({id:id,a:a}); });
+  arr.sort(function(x,y){ return x.a.name.localeCompare(y.a.name,'fr',{sensitivity:'base'}); });
+  return arr;
+}
+
+/* ---------- stockage ---------- */
+function localStore(){
+  var KEY='journal-ecoute-v1', mem={};
+  function read(){ try{ var r=localStorage.getItem(KEY); return r?JSON.parse(r):mem; }catch(e){ return mem; } }
+  function write(o){ mem=o; try{ localStorage.setItem(KEY,JSON.stringify(o)); }catch(e){ var er=new Error('quota'); er.code='quota_exceeded'; throw er; } }
+  function run(f){ try{ f(); return Promise.resolve(); }catch(e){ return Promise.reject(e); } }
+  return {
+    kind:'local',
+    subscribe:function(cb){ var o=read(), l=[]; Object.keys(o).forEach(function(id){ l.push({id:id,data:o[id]}); }); cb(l,false); },
+    save:function(id,data){ return run(function(){ var o=read(); o[id]=data; write(o); }); },
+    remove:function(id){ return run(function(){ var o=read(); delete o[id]; write(o); }); }
+  };
+}
+
+function cloudStore(sb,userId){
+  var cbk=null;
+  function fail(e){ var er=new Error(e&&e.message||'erreur'); er.code=(e&&(e.code==='42501'||/jwt|auth/i.test(e.message||'')))?'session':'upstream'; throw er; }
+  function load(){
+    return sb.from('albums').select('id,data').then(function(r){
+      if(r.error) fail(r.error);
+      cbk(r.data.map(function(x){ return {id:x.id,data:x.data}; }),false);
+    });
+  }
+  return {
+    kind:'cloud',
+    subscribe:function(cb,err){
+      cbk=cb; load().catch(function(e){ err(e); });
+      document.addEventListener('visibilitychange',function(){ if(!document.hidden) load().catch(function(){}); });
+    },
+    save:function(id,data){
+      return sb.from('albums').upsert({id:id,user_id:userId,data:data,updated_at:new Date().toISOString()},{onConflict:'user_id,id'})
+        .then(function(r){ if(r.error) fail(r.error); });
+    },
+    remove:function(id){
+      return sb.from('albums').delete().eq('id',id).then(function(r){ if(r.error) fail(r.error); });
+    }
+  };
+}
+
+/* ---------- enregistrement ---------- */
+function queueSave(id){
+  dirty.add(id); setStatus('Modifications non enregistrées');
+  clearTimeout(timers[id]);
+  timers[id]=setTimeout(function(){ timers[id]=null; flush(id); },700);
+}
+function flush(id){
+  if(saving.has(id)){ again.add(id); return Promise.resolve(); }
+  var a=albums.get(id);
+  if(!a){ dirty.delete(id); return Promise.resolve(); }
+  saving.add(id); setStatus('Enregistrement…');
+  return store.save(id,clone(a)).then(function(){
+    saving.delete(id);
+    if(again.delete(id)) return flush(id);
+    if(!timers[id]){ dirty.delete(id); setStatus(store.kind==='local'?'Enregistré sur cet appareil':'Enregistré'); }
+  }).catch(function(e){
+    saving.delete(id);
+    var code=e&&e.code;
+    if(code==='invalid_argument'||code==='not_granted'){ readOnly=true; document.body.classList.add('ro'); setStatus('Lecture seule : seul le propriétaire peut modifier.',true); }
+    else if(code==='session'){ setStatus('Session expirée : recharge la page et reconnecte-toi.',true); }
+    else if(code==='quota_exceeded'){ setStatus('Espace du navigateur plein : exporte tes données, puis retire des pochettes ou des albums.',true); }
+    else { setStatus('Échec de l\'enregistrement. Il sera retenté à la prochaine modification.',true); }
+  });
+}
+
+/* ---------- rendu ---------- */
+function renderSelect(){
+  var sel=$('#albumSelect'); sel.textContent='';
+  sortedAlbums().forEach(function(x){
+    var o=el('option',null,x.a.artist?x.a.name+' · '+x.a.artist:(x.a.name||'(sans titre)'));
+    o.value=x.id; if(x.id===currentId) o.selected=true; sel.appendChild(o);
+  });
+  sel.disabled=!albums.size; $('#btnDel').disabled=!albums.size;
+}
+function renderCover(a){
+  var c=$('#cover'); c.textContent='';
+  if(a.cover){ var im=new Image(); im.alt='Pochette de '+a.name; im.src=a.cover; c.appendChild(im); }
+  else c.appendChild(el('span',null,'Pas de pochette. Clique ou glisse une image ici.'));
+  $('#coverClear').hidden=!a.cover;
+  $('#coverPick').textContent=a.cover?'Changer l\'image':'Choisir une image';
+}
+function buildRows(a){
+  var tb=$('#rows'); tb.textContent='';
+  a.tracks.forEach(function(t,i){
+    var tr=document.createElement('tr');
+    var td0=el('td','num',String(i+1)); tr.appendChild(td0);
+
+    var td1=document.createElement('td'), inT=document.createElement('input');
+    inT.value=t.t; inT.setAttribute('aria-label','Titre '+(i+1)); inT.spellcheck=false; inT.className='t';
+    inT.addEventListener('input',function(){ t.t=inT.value; touch(); });
+    inT.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); var n=tr.querySelector('.n'); if(n) n.focus(); } });
+    td1.appendChild(inT); tr.appendChild(td1);
+
+    var td2=el('td','cn'), inN=document.createElement('input');
+    inN.className='v n'; inN.value=fmtIn(t.n); inN.inputMode='decimal'; inN.setAttribute('aria-label','Note du titre '+(i+1));
+    inN.addEventListener('input',function(){
+      var raw=inN.value.trim().replace(',','.');
+      if(raw===''){ t.n=null; inN.classList.remove('bad'); touch(); return; }
+      var v=Number(raw);
+      if(!isFinite(v)||v<0||v>10){ inN.classList.add('bad'); return; }
+      inN.classList.remove('bad'); t.n=Math.round(v*100)/100; touch();
+    });
+    inN.addEventListener('blur',function(){ if(!inN.classList.contains('bad')) inN.value=fmtIn(t.n); });
+    inN.addEventListener('keydown',function(e){
+      if(e.key==='Enter'){ e.preventDefault(); var nx=tb.rows[i+1]; if(nx){ var f=nx.querySelector('.n'); f.focus(); f.select(); } }
+    });
+    td2.appendChild(inN); tr.appendChild(td2);
+
+    var td3=el('td','ct'), inP=document.createElement('input');
+    inP.className='v p'; inP.value=t.top==null?'':String(t.top); inP.inputMode='numeric'; inP.setAttribute('aria-label','Rang dans le top du titre '+(i+1));
+    inP.addEventListener('input',function(){
+      var raw=inP.value.trim();
+      if(raw===''){ t.top=null; inP.classList.remove('bad'); touch(); return; }
+      var v=Number(raw);
+      if(!/^\d+$/.test(raw)||v<1){ inP.classList.add('bad'); return; }
+      inP.classList.remove('bad'); t.top=v; touch();
+    });
+    td3.appendChild(inP); tr.appendChild(td3);
+
+    var td4=el('td','cx'), bx=el('button','x','×'); bx.type='button'; bx.setAttribute('aria-label','Supprimer le titre '+(i+1));
+    bx.addEventListener('click',function(){ a.tracks.splice(a.tracks.indexOf(t),1); buildRows(a); updateDerived(); queueSave(currentId); });
+    td4.appendChild(bx); tr.appendChild(td4);
+    tb.appendChild(tr);
+  });
+  if(!a.tracks.length){ $('#bulk').open=true; }
+}
+function updateDerived(){
+  var a=cur(); if(!a) return;
+  var s=stats(a);
+  $('#avg').textContent=fmt(s.avg,2);
+  $('#avgInfo').textContent=s.total?(s.rated+' note'+(s.rated>1?'s':'')+' sur '+s.total+' titre'+(s.total>1?'s':'')):'Aucun titre';
+  var counts={}; a.tracks.forEach(function(t){ if(t.top!=null) counts[t.top]=(counts[t.top]||0)+1; });
+  var rows=$('#rows').rows;
+  a.tracks.forEach(function(t,i){ var p=rows[i]&&rows[i].querySelector('.p'); if(p) p.classList.toggle('dup',t.top!=null&&counts[t.top]>1); });
+  var tops=a.tracks.map(function(t,i){return {t:t,i:i}}).filter(function(x){return x.t.top!=null}).sort(function(x,y){return x.t.top-y.t.top||x.i-y.i});
+  var ol=$('#topList'); ol.textContent='';
+  if(!tops.length){ var li=el('li','none','Numérote des titres dans la colonne Top pour les voir ici.'); ol.appendChild(li); }
+  tops.forEach(function(x){
+    var li=document.createElement('li');
+    li.appendChild(el('span','r',String(x.t.top)));
+    li.appendChild(el('span',null,x.t.t||'(sans titre)'));
+    li.appendChild(el('span','n',x.t.n==null?'':fmt(x.t.n,1)));
+    ol.appendChild(li);
+  });
+}
+function touch(){ updateDerived(); if(currentId) queueSave(currentId); }
+function renderFiche(){
+  var a=cur();
+  $('#sheet').hidden=!a; $('#emptyMsg').hidden=!!a||!loaded;
+  if(!a) return;
+  var n=$('#albumName'), ar=$('#albumArtist');
+  if(document.activeElement!==n) n.value=a.name;
+  if(document.activeElement!==ar) ar.value=a.artist;
+  renderCover(a); buildRows(a); updateDerived();
+}
+function renderListe(){
+  var arr=[]; albums.forEach(function(a,id){ var s=stats(a); arr.push({id:id,a:a,s:s}); });
+  var k=sort.key, d=sort.dir;
+  arr.sort(function(x,y){
+    var r;
+    if(k==='avg') r=(x.s.avg==null?-1:x.s.avg)-(y.s.avg==null?-1:y.s.avg);
+    else if(k==='count') r=x.s.total-y.s.total;
+    else r=String(x.a[k]).localeCompare(String(y.a[k]),'fr',{sensitivity:'base'});
+    return r*d||x.a.name.localeCompare(y.a.name,'fr');
+  });
+  document.querySelectorAll('[data-sort]').forEach(function(b){ b.dataset.on=b.dataset.sort===k?'1':'0'; });
+  var tb=$('#listRows'); tb.textContent='';
+  $('#listEmpty').hidden=arr.length>0||!loaded;
+  arr.forEach(function(x){
+    var tr=document.createElement('tr');
+    var td=el('td','th'), box=document.createElement('div');
+    if(x.a.cover){ var im=new Image(); im.alt=''; im.src=x.a.cover; box.appendChild(im); }
+    td.appendChild(box); tr.appendChild(td);
+    var tn=document.createElement('td'), b=el('button','nm',x.a.name||'(sans titre)'); b.type='button';
+    b.addEventListener('click',function(){ currentId=x.id; rememberLast(); setView('fiche'); });
+    tn.appendChild(b); tr.appendChild(tn);
+    tr.appendChild(el('td','art',x.a.artist));
+    tr.appendChild(el('td','p',x.s.rated+'/'+x.s.total));
+    tr.appendChild(el('td','m',fmt(x.s.avg,2)));
+    tb.appendChild(tr);
+  });
+}
+function renderAll(){ renderSelect(); renderFiche(); if(view==='liste') renderListe(); }
+function setView(v){
+  view=v;
+  $('#viewFiche').hidden=v!=='fiche'; $('#viewListe').hidden=v!=='liste';
+  $('#tabFiche').setAttribute('aria-pressed',v==='fiche'); $('#tabListe').setAttribute('aria-pressed',v==='liste');
+  if(v==='fiche') renderAll(); else renderListe();
+}
+function rememberLast(){ try{ localStorage.setItem('journal-ecoute-last',currentId||''); }catch(e){} }
+
+/* ---------- données reçues ---------- */
+function onDocs(list,fromCache){
+  var before=JSON.stringify(cur()||null), seen=new Set();
+  list.forEach(function(x){
+    seen.add(x.id);
+    if(dirty.has(x.id)||saving.has(x.id)) return;
+    albums.set(x.id,normalize(x.data));
+  });
+  Array.from(albums.keys()).forEach(function(id){
+    if(!seen.has(id)&&!dirty.has(id)&&!saving.has(id)) albums.delete(id);
+  });
+  if(!loaded&&(fromCache===false||list.length)){ loaded=true; clearTimeout(loadTimer); setStatus(store.kind==='local'?'Enregistré sur cet appareil':'Enregistré'); }
+  if(!currentId||!albums.has(currentId)){
+    var last=null; try{ last=localStorage.getItem('journal-ecoute-last'); }catch(e){}
+    var s=sortedAlbums();
+    currentId=(last&&albums.has(last))?last:(s.length?s[0].id:null);
+  }
+  var same=before===JSON.stringify(cur()||null);
+  var typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#sheet');
+  if(same&&typing){ renderSelect(); if(view==='liste') renderListe(); }
+  else renderAll();
+}
+var loadTimer;
+function start(s){
+  store=s;
+  loadTimer=setTimeout(function(){ if(!loaded) setStatus('Données injoignables pour l\'instant…',true); },10000);
+  var unsub=s.subscribe(onDocs,function(e){ setStatus('Connexion au stockage perdue. Recharge la page.',true); });
+}
+
+/* ---------- actions ---------- */
+function blank(name,artist){ return {name:name,artist:artist,cover:'',tracks:[],created:Date.now()}; }
+$('#btnNew').addEventListener('click',function(){ $('#newForm').hidden=false; $('#newName').focus(); });
+$('#newCancel').addEventListener('click',function(){ $('#newForm').hidden=true; $('#newForm').reset(); });
+$('#newForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var name=$('#newName').value.trim(); if(!name) return;
+  var id=newId(); albums.set(id,blank(name,$('#newArtist').value.trim()));
+  currentId=id; rememberLast(); loaded=true;
+  $('#newForm').hidden=true; $('#newForm').reset();
+  renderAll(); flush(id);
+});
+$('#albumSelect').addEventListener('change',function(e){ currentId=e.target.value; rememberLast(); $('#delConfirm').hidden=true; renderFiche(); });
+$('#btnDel').addEventListener('click',function(){
+  var a=cur(); if(!a) return;
+  $('#delText').textContent='Supprimer « '+(a.name||'sans titre')+' » ?'; $('#delConfirm').hidden=false;
+});
+$('#delNo').addEventListener('click',function(){ $('#delConfirm').hidden=true; });
+$('#delYes').addEventListener('click',function(){
+  var id=currentId; $('#delConfirm').hidden=true; if(!id) return;
+  albums.delete(id); dirty.delete(id); clearTimeout(timers[id]); currentId=null;
+  var s=sortedAlbums(); currentId=s.length?s[0].id:null;
+  renderAll(); setStatus('Suppression…');
+  store.remove(id).then(function(){ setStatus('Enregistré'); }).catch(function(){ setStatus('Échec de la suppression.',true); });
+});
+$('#albumName').addEventListener('input',function(e){ var a=cur(); if(!a) return; a.name=e.target.value; renderSelect(); queueSave(currentId); });
+$('#albumArtist').addEventListener('input',function(e){ var a=cur(); if(!a) return; a.artist=e.target.value; renderSelect(); queueSave(currentId); });
+$('#addTrack').addEventListener('click',function(){
+  var a=cur(); if(!a) return;
+  a.tracks.push({t:'',n:null,top:null}); buildRows(a); updateDerived(); queueSave(currentId);
+  var r=$('#rows').lastElementChild; if(r) r.querySelector('.t').focus();
+});
+$('#bulkAdd').addEventListener('click',function(){
+  var a=cur(); if(!a) return;
+  var lines=$('#bulkText').value.split(/\r?\n/).map(function(l){ return l.replace(/^\s*\d+\s*[.)\-–]\s*/,'').trim(); }).filter(Boolean);
+  if(!lines.length) return;
+  lines.forEach(function(t){ a.tracks.push({t:t,n:null,top:null}); });
+  $('#bulkText').value=''; $('#bulk').open=false;
+  buildRows(a); updateDerived(); queueSave(currentId);
+  var first=$('#rows').rows[a.tracks.length-lines.length]; if(first) first.querySelector('.n').focus();
+});
+
+/* ---------- recherche des titres (MusicBrainz) ---------- */
+var MB='https://musicbrainz.org/ws/2/', finding=0, pending=null;
+function esc(q){ return q.replace(/(["\\])/g,'\\$1'); }
+function fmsg(t){ $('#finderMsg').textContent=t; }
+function norm(x){ return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+function mbGet(url){ return fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){ if(!r.ok) throw new Error('http'+r.status); return r.json(); }); }
+function credit(r){ return (r['artist-credit']||[]).map(function(c){ return (c.name||'')+(c.joinphrase||''); }).join('')||''; }
+function search(q){ return mbGet(MB+'release/?query='+encodeURIComponent(q)+'&fmt=json&limit=25'); }
+$('#btnFind').addEventListener('click',function(){
+  var a=cur(); if(!a) return;
+  var f=$('#finder'); f.hidden=false; $('#cands').textContent=''; $('#finderConfirm').hidden=true; pending=null;
+  var name=a.name.trim(), artist=a.artist.trim();
+  if(!name){ fmsg('Donne d\'abord un titre à l\'album.'); return; }
+  var my=++finding, base='release:"'+esc(name)+'"'+(artist?' AND artist:"'+esc(artist)+'"':'');
+  fmsg('Recherche…');
+  search(base+' AND status:official').then(function(d){ return (d.releases&&d.releases.length)?d:search(base); }).then(function(d){
+    if(my!==finding) return;
+    var seen={}, list=[];
+    (d.releases||[]).forEach(function(r){
+      var key=norm(r.title)+'|'+norm(credit(r))+'|'+r['track-count']+'|'+(r.date||'').slice(0,4);
+      if(seen[key]) return; seen[key]=1; list.push(r);
+    });
+    list=list.slice(0,8);
+    if(!list.length){ fmsg('Aucun résultat. Vérifie l\'orthographe, ou ajoute les titres à la main.'); return; }
+    fmsg('Choisis l\'édition correspondante :');
+    list.forEach(function(r){
+      var li=document.createElement('li'), b=document.createElement('button'); b.type='button';
+      b.appendChild(document.createTextNode(r.title+' · '+credit(r)));
+      var sm=el('small',null,[(r.date||'').slice(0,4),r['track-count']?r['track-count']+' titres':'',r.country||''].filter(Boolean).join(' · '));
+      b.appendChild(sm); b.addEventListener('click',function(){ pick(r); });
+      li.appendChild(b); $('#cands').appendChild(li);
+    });
+  }).catch(function(){ if(my===finding) fmsg('Recherche impossible pour l\'instant (connexion ou limite du service). Réessaie dans un moment.'); });
+});
+function pick(r){
+  var a=cur(); if(!a) return;
+  var hasWork=a.tracks.length>0;
+  if(hasWork){
+    pending=r; $('#finderConfirm').hidden=false;
+    $('#finderConfirmText').textContent='Remplacer les '+a.tracks.length+' titres actuels ? Les notes et le top des titres identiques sont gardés.';
+    return;
+  }
+  apply(r);
+}
+$('#finderNo').addEventListener('click',function(){ pending=null; $('#finderConfirm').hidden=true; });
+$('#finderYes').addEventListener('click',function(){ var r=pending; pending=null; $('#finderConfirm').hidden=true; if(r) apply(r); });
+function apply(r){
+  var id=currentId, a=cur(); if(!a) return;
+  $('#cands').textContent=''; fmsg('Récupération des titres…');
+  mbGet(MB+'release/'+r.id+'?inc=recordings&fmt=json').then(function(d){
+    var titles=[]; (d.media||[]).forEach(function(m){ (m.tracks||[]).forEach(function(t){ titles.push(t.title); }); });
+    if(!titles.length) throw new Error('vide');
+    var old=new Map(); a.tracks.forEach(function(t){ if(t.t) old.set(norm(t.t),t); });
+    a.tracks=titles.map(function(t){ var o=old.get(norm(t)); return {t:t,n:o?o.n:null,top:o?o.top:null}; });
+    if(!a.artist.trim()) a.artist=credit(r);
+    queueSave(id); if(currentId===id) renderAll();
+    fmsg(titles.length+' titres ajoutés.');
+    if(!a.cover){
+      fmsg(titles.length+' titres ajoutés. Recherche de la pochette…');
+      return fetchCover(r.id,r['release-group']&&r['release-group'].id).then(function(c){
+        a.cover=c; queueSave(id); if(currentId===id) renderCover(a); fmsg(titles.length+' titres et la pochette ajoutés.');
+      }).catch(function(){ fmsg(titles.length+' titres ajoutés. Pas de pochette trouvée : tu peux en choisir une toi-même.'); });
+    }
+  }).catch(function(){ fmsg('Impossible de récupérer cette édition. Essaie-en une autre.'); });
+}
+function fetchCover(relId,rgId){
+  function go(u){ return fetch(u).then(function(r){ if(!r.ok) throw new Error('c'); return r.blob(); }).then(readCover); }
+  return go('https://coverartarchive.org/release/'+relId+'/front-500').catch(function(){
+    if(!rgId) throw new Error('c'); return go('https://coverartarchive.org/release-group/'+rgId+'/front-500');
+  });
+}
+
+/* ---------- export / import ---------- */
+$('#btnExport').addEventListener('click',function(){
+  var o={}; albums.forEach(function(a,id){ o[id]=a; });
+  var blob=new Blob([JSON.stringify({version:1,albums:o})],{type:'application/json'});
+  var u=URL.createObjectURL(blob), l=document.createElement('a');
+  l.href=u; l.download='journal-ecoute.json'; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(function(){ URL.revokeObjectURL(u); },1000);
+  setStatus(albums.size+' album'+(albums.size>1?'s':'')+' exporté'+(albums.size>1?'s':''));
+});
+$('#btnImport').addEventListener('click',function(){ $('#importFile').click(); });
+$('#importFile').addEventListener('change',function(e){
+  var f=e.target.files[0]; e.target.value=''; if(!f) return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    try{
+      var d=JSON.parse(rd.result), src=d.albums||d, n=0;
+      Object.keys(src).forEach(function(id){ if(src[id]&&typeof src[id]==='object'){ albums.set(id,normalize(src[id])); queueSave(id); n++; } });
+      if(!currentId||!albums.has(currentId)){ var s=sortedAlbums(); currentId=s.length?s[0].id:null; }
+      renderAll(); loaded=true; setStatus(n+' album'+(n>1?'s':'')+' importé'+(n>1?'s':''));
+    }catch(err){ setStatus('Fichier illisible.',true); }
+  };
+  rd.readAsText(f);
+});
+
+/* pochette */
+function readCover(file){
+  return new Promise(function(res,rej){
+    var img=new Image(), url=URL.createObjectURL(file);
+    img.onload=function(){
+      var max=480, k=Math.min(1,max/Math.max(img.width,img.height));
+      var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.width*k)); c.height=Math.max(1,Math.round(img.height*k));
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg',0.85));
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('image')); };
+    img.src=url;
+  });
+}
+function setCover(file){
+  var a=cur(); if(!a||!file||!/^image\//.test(file.type)) return;
+  readCover(file).then(function(d){ a.cover=d; renderCover(a); queueSave(currentId); })
+    .catch(function(){ setStatus('Image illisible. Essaie un JPEG ou un PNG.',true); });
+}
+$('#coverPick').addEventListener('click',function(){ $('#coverFile').click(); });
+$('#cover').addEventListener('click',function(){ $('#coverFile').click(); });
+$('#cover').addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('#coverFile').click(); } });
+$('#coverFile').addEventListener('change',function(e){ setCover(e.target.files[0]); e.target.value=''; });
+$('#coverClear').addEventListener('click',function(){ var a=cur(); if(!a) return; a.cover=''; renderCover(a); queueSave(currentId); });
+['dragenter','dragover'].forEach(function(n){ $('#cover').addEventListener(n,function(e){ e.preventDefault(); $('#cover').classList.add('drop'); }); });
+['dragleave','drop'].forEach(function(n){ $('#cover').addEventListener(n,function(e){ e.preventDefault(); $('#cover').classList.remove('drop'); }); });
+$('#cover').addEventListener('drop',function(e){ var f=e.dataTransfer&&e.dataTransfer.files[0]; setCover(f); });
+
+/* onglets et tri */
+$('#tabFiche').addEventListener('click',function(){ setView('fiche'); });
+$('#tabListe').addEventListener('click',function(){ setView('liste'); });
+document.querySelectorAll('[data-sort]').forEach(function(b){
+  b.addEventListener('click',function(){
+    var k=b.dataset.sort;
+    if(sort.key===k) sort.dir=-sort.dir; else { sort.key=k; sort.dir=(k==='avg'||k==='count')?-1:1; }
+    renderListe();
+  });
+});
+
+/* ---------- démarrage ---------- */
+setView('fiche');
+function showLogin(){
+  $('#viewFiche').hidden=true; $('#viewListe').hidden=true; $('#viewLogin').hidden=false;
+  document.querySelector('.tabs').hidden=true; setStatus('Non connecté');
+}
+function startCloud(sb,session){
+  $('#viewLogin').hidden=true; document.querySelector('.tabs').hidden=false;
+  $('#btnLogout').hidden=false; setView('fiche'); setStatus('Chargement…');
+  start(cloudStore(sb,session.user.id));
+}
+if(SUPABASE_URL&&SUPABASE_KEY){
+  if(!window.supabase){ setStatus('Service de synchronisation injoignable. Recharge la page.',true); }
+  else {
+    var sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+    $('#btnLogout').addEventListener('click',function(){ sb.auth.signOut().then(function(){ location.reload(); }); });
+    function login(signup){
+      var email=$('#loginEmail').value.trim(), pass=$('#loginPass').value, m=$('#loginMsg');
+      if(!email||pass.length<6){ m.textContent='Entre ton e-mail et un mot de passe de 6 caractères minimum.'; return; }
+      m.textContent='…';
+      var req=signup?sb.auth.signUp({email:email,password:pass}):sb.auth.signInWithPassword({email:email,password:pass});
+      req.then(function(r){
+        if(r.error){ m.textContent=/invalid login/i.test(r.error.message)?'E-mail ou mot de passe incorrect.':(/signups? (not allowed|are disabled)/i.test(r.error.message)?'La création de compte est fermée.':r.error.message); return; }
+        if(r.data&&r.data.session){ m.textContent=''; startCloud(sb,r.data.session); }
+        else m.textContent='Compte créé. Confirme ton adresse avec le mail reçu, puis connecte-toi.';
+      }).catch(function(){ m.textContent='Connexion impossible. Réessaie.'; });
+    }
+    $('#loginForm').addEventListener('submit',function(e){ e.preventDefault(); login(false); });
+    $('#btnSignup').addEventListener('click',function(){ login(true); });
+    sb.auth.getSession().then(function(r){ if(r.data&&r.data.session) startCloud(sb,r.data.session); else showLogin(); })
+      .catch(function(){ showLogin(); });
+  }
+} else start(localStore());
+window.addEventListener('pagehide',function(){ dirty.forEach(function(id){ clearTimeout(timers[id]); timers[id]=null; flush(id); }); });
+})();
+</script>
+</body>
+</html>
