@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <style>
 /* Mise en page : colonne étroite à gauche (pochette, moyenne, top), liste des titres à droite. Un seul thème sombre, pas de couleur hors accent. */
 :root{--bg:#121211;--panel:#1a1a18;--line:#2d2c29;--text:#dcd8cf;--mute:#8a867d;--accent:#c4533f;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
@@ -376,7 +376,8 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 <section id="viewMembre" hidden style="padding-top:28px">
   <button class="link" id="mBack">← Profils</button>
   <div class="mh"><span class="av" id="mAv"></span><div><h2 id="mName"></h2><div class="k" id="mNote"></div><div class="cnt"><button class="link" id="mFollowers"></button> · <button class="link" id="mFollowing"></button></div></div></div>
-  <div style="margin:-18px 0 30px"><button class="btn main" id="mFollow" hidden>Suivre</button></div>
+  <div style="margin:-18px 0 30px"><button class="btn main" id="mFollow" hidden>Suivre</button>
+    <button class="btn" id="mSettings" hidden>Paramètres</button></div>
   <div class="sec">Top 4</div>
   <div class="top4" id="mTop"></div>
   <div class="sec">Noter récemment</div>
@@ -385,7 +386,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 </section>
 
 <section id="viewProfil" hidden>
-  <h2>Mon profil</h2>
+  <h2>Paramètres</h2>
   <div class="pfrow">
     <span class="av big" id="avBig"></span>
     <div class="pfbtn">
@@ -404,7 +405,6 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
   <div class="actions">
     <button class="btn main" id="pfSave">Enregistrer</button>
     <button class="btn" id="pfBack">Retour</button>
-    <button class="btn" id="pfView">Voir mon profil public</button>
   </div>
   <div id="pfMsg" class="k" role="status"></div>
 </section>
@@ -592,9 +592,9 @@ function profileStore(sb,userId){
     get:function(id){ return sb.from('profiles').select('user_id,pseudo,avatar,is_public,top,recent').eq('user_id',id).maybeSingle().then(chk).then(function(r){ return r.data; }); }
   };
 }
-$('#btnProfile').addEventListener('click',function(){ setView('profil'); });
-$('#pfBack').addEventListener('click',function(){ setView('fiche'); });
-$('#pfView').addEventListener('click',function(){ openMember(myId); });
+$('#btnProfile').addEventListener('click',function(){ openMember(myId); });
+$('#mSettings').addEventListener('click',function(){ setView('profil'); });
+$('#pfBack').addEventListener('click',function(){ openMember(myId); });
 $('#avPick').addEventListener('click',function(){ $('#avFile').click(); });
 $('#avFile').addEventListener('change',function(e){
   var f=e.target.files[0]; e.target.value=''; if(!f||!/^image\//.test(f.type)) return;
@@ -655,7 +655,7 @@ function tileEl(x,rank,uid,who){
 function plural(n,one,many){ return n+' '+(n>1?many:one); }
 function paintFollow(){
   var b=$('#mFollow'), self=memberId===myId;
-  b.hidden=self||!memberId; b.textContent=myFollowing.has(memberId)?'Ne plus suivre':'Suivre'; b.className=myFollowing.has(memberId)?'btn':'btn main';
+  b.hidden=self||!memberId; $('#mSettings').hidden=!self; b.textContent=myFollowing.has(memberId)?'Ne plus suivre':'Suivre'; b.className=myFollowing.has(memberId)?'btn':'btn main';
   $('#mFollowers').textContent=plural(memberFl.followers.length,'abonné','abonnés'); $('#mFollowing').textContent=plural(memberFl.following.length,'abonnement','abonnements');
 }
 function showMember(m,self){
@@ -681,10 +681,11 @@ function showMember(m,self){
 function openMember(id){
   if(!profileApi) return;
   setView('membre'); memberId=''; memberFl={followers:[],following:[]};
-  $('#mName').textContent='Chargement…'; $('#mNote').textContent=''; $('#mTop').textContent=''; $('#mRecent').textContent=''; $('#mEmpty').hidden=true; $('#mFollow').hidden=true;
+  $('#mName').textContent='Chargement…'; $('#mNote').textContent=''; $('#mTop').textContent=''; $('#mRecent').textContent=''; $('#mEmpty').hidden=true; $('#mFollow').hidden=true; $('#mSettings').hidden=true;
   $('#mFollowers').textContent=''; $('#mFollowing').textContent=''; paintAvatar($('#mAv'),{avatar:'',pseudo:'?'});
   Promise.all([profileApi.get(id),profileApi.followers(id).catch(function(){ return []; }),profileApi.following(id).catch(function(){ return []; })]).then(function(r){
     var m=r[0];
+    if(!m&&id===myId) m={user_id:myId,pseudo:profile.pseudo,avatar:profile.avatar,is_public:profile.is_public,top:profile.top,recent:profile.recent};
     if(!m){ $('#mName').textContent='Profil introuvable'; $('#mNote').textContent='Il n\'existe pas ou n\'est pas visible.'; return; }
     memberFl={followers:r[1],following:r[2]};
     showMember(m,id===myId);
