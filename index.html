@@ -33,6 +33,11 @@ button{cursor:pointer}
 .tab[aria-pressed="true"]{color:var(--text);border-bottom-color:var(--text)}
 .tab:hover{color:var(--text)}
 .tools{margin-left:auto;display:flex;gap:16px}
+.who{display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;color:var(--text);font:400 13px var(--mono)}
+.who:hover #whoName{text-decoration:underline;text-underline-offset:3px}
+.av{width:26px;height:26px;border-radius:50%;background:var(--panel);border:1px solid var(--line);overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font:500 12px var(--mono);color:var(--mute);flex:none}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.big{width:96px;height:96px;font-size:34px}
 #status{font:400 12px var(--mono);color:var(--mute)}
 #status.warn{color:var(--accent)}
 </style>
@@ -42,7 +47,7 @@ button{cursor:pointer}
     <button class="tab" id="tabFiche" aria-pressed="true">Fiche album</button>
     <button class="tab" id="tabListe" aria-pressed="false">Tous les albums</button>
   </nav>
-  <span class="tools"><button class="link" id="btnExport">Exporter</button><button class="link" id="btnImport">Importer</button><button class="link" id="btnLogout" hidden>Déconnexion</button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
+  <span class="tools"><button class="who" id="btnProfile" hidden aria-label="Mon profil"><span class="av" id="avSmall"></span><span id="whoName"></span></button><button class="link" id="btnExport">Exporter</button><button class="link" id="btnImport">Importer</button><button class="link" id="btnLogout" hidden>Déconnexion</button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   <span id="status" role="status" aria-live="polite">Chargement…</span>
 </header>
 
@@ -249,14 +254,46 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
   <p id="listEmpty" class="hint" hidden>Aucun album.</p>
 </section>
 
+<style>
+#viewProfil{max-width:380px;padding-top:40px}
+#viewProfil h2{margin:0 0 24px;font:500 22px/1.3 var(--sans)}
+.pfrow{display:flex;align-items:center;gap:20px;margin-bottom:28px}
+.pfbtn{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#viewProfil label,#viewProfil .k{display:block;margin-bottom:4px}
+#pfPseudo{width:100%;background:transparent;border:0;border-bottom:1px solid var(--line);padding:8px 2px;font-size:16px;margin-bottom:24px}
+#pfPseudo:focus{outline:0;border-bottom-color:var(--text)}
+#pfEmail{font:400 14px var(--mono);margin-bottom:28px;word-break:break-all}
+#pfMsg{margin-top:14px;min-height:1.4em}
+</style>
+<section id="viewProfil" hidden>
+  <h2>Mon profil</h2>
+  <div class="pfrow">
+    <span class="av big" id="avBig"></span>
+    <div class="pfbtn">
+      <button class="link" id="avPick">Choisir une photo</button>
+      <button class="link" id="avClear" hidden>Retirer la photo</button>
+    </div>
+    <input type="file" id="avFile" accept="image/*" hidden>
+  </div>
+  <label class="k" for="pfPseudo">Pseudo</label>
+  <input id="pfPseudo" maxlength="30" placeholder="Ton pseudo" autocomplete="nickname" spellcheck="false">
+  <div class="k">Adresse e-mail</div>
+  <div id="pfEmail"></div>
+  <div class="actions">
+    <button class="btn main" id="pfSave">Enregistrer</button>
+    <button class="btn" id="pfBack">Retour</button>
+  </div>
+  <div id="pfMsg" class="k" role="status"></div>
+</section>
+
 </main>
 
 <script>
 /* ---------- Réglages de la synchronisation ----------
    Colle ici l'adresse (Project URL) et la clé publique (anon / publishable key)
    de ton projet Supabase. Laisse vide pour garder les données dans le navigateur seulement. */
-var SUPABASE_URL = "https://edkrkfwzrtxjyzjdbcxv.supabase.co";
-var SUPABASE_KEY = "sb_publishable_qD-VJEVWYxAzx4_zc79osw_0gBaHvvG";
+var SUPABASE_URL = "";
+var SUPABASE_KEY = "";
 
 (function(){
 "use strict";
@@ -306,6 +343,59 @@ function localStore(){
     remove:function(id){ return run(function(){ var o=read(); delete o[id]; write(o); }); }
   };
 }
+
+/* ---------- profil (pseudo et photo) ---------- */
+var profile={pseudo:'',avatar:''}, draft={pseudo:'',avatar:''}, userEmail='', profileApi=null;
+function paintAvatar(elm,p){
+  elm.textContent='';
+  if(p.avatar){ var im=new Image(); im.alt=''; im.src=p.avatar; elm.appendChild(im); }
+  else elm.textContent=((p.pseudo||userEmail||'?').trim().charAt(0)||'?').toUpperCase();
+}
+function paintWho(){ paintAvatar($('#avSmall'),profile); $('#whoName').textContent=profile.pseudo||userEmail.split('@')[0]; }
+function renderProfil(){
+  draft={pseudo:profile.pseudo,avatar:profile.avatar};
+  paintAvatar($('#avBig'),draft); $('#avClear').hidden=!draft.avatar; $('#avPick').textContent=draft.avatar?'Changer la photo':'Choisir une photo';
+  $('#pfPseudo').value=draft.pseudo; $('#pfEmail').textContent=userEmail; $('#pfMsg').textContent='';
+}
+function squareAvatar(file){
+  return new Promise(function(res,rej){
+    var img=new Image(), url=URL.createObjectURL(file);
+    img.onload=function(){
+      var S=160, m=Math.min(img.width,img.height), c=document.createElement('canvas'); c.width=S; c.height=S;
+      c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,S,S);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg',0.85));
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error('image')); };
+    img.src=url;
+  });
+}
+function profileStore(sb,userId){
+  return {
+    load:function(){ return sb.from('profiles').select('pseudo,avatar').maybeSingle().then(function(r){ if(r.error) throw r.error; return r.data; }); },
+    save:function(p){ return sb.from('profiles').upsert({user_id:userId,pseudo:p.pseudo,avatar:p.avatar,updated_at:new Date().toISOString()},{onConflict:'user_id'}).then(function(r){ if(r.error) throw r.error; }); }
+  };
+}
+$('#btnProfile').addEventListener('click',function(){ setView('profil'); });
+$('#pfBack').addEventListener('click',function(){ setView('fiche'); });
+$('#avPick').addEventListener('click',function(){ $('#avFile').click(); });
+$('#avFile').addEventListener('change',function(e){
+  var f=e.target.files[0]; e.target.value=''; if(!f||!/^image\//.test(f.type)) return;
+  squareAvatar(f).then(function(d){ draft.avatar=d; paintAvatar($('#avBig'),draft); $('#avClear').hidden=false; $('#avPick').textContent='Changer la photo'; })
+    .catch(function(){ $('#pfMsg').textContent='Image illisible. Essaie un JPEG ou un PNG.'; });
+});
+$('#avClear').addEventListener('click',function(){ draft.avatar=''; paintAvatar($('#avBig'),draft); $('#avClear').hidden=true; $('#avPick').textContent='Choisir une photo'; });
+$('#pfPseudo').addEventListener('input',function(e){ draft.pseudo=e.target.value; if(!draft.avatar) paintAvatar($('#avBig'),draft); });
+$('#pfSave').addEventListener('click',function(){
+  if(!profileApi) return;
+  var p={pseudo:draft.pseudo.trim().slice(0,30),avatar:draft.avatar}, m=$('#pfMsg');
+  m.textContent='Enregistrement…';
+  profileApi.save(p).then(function(){ profile=p; paintWho(); m.textContent='Profil enregistré.'; })
+    .catch(function(e){
+      m.textContent=(e&&(e.code==='42P01'||e.code==='PGRST205'||/profiles/i.test(e.message||'')))
+        ?'La table des profils n\'existe pas encore : exécute le nouveau supabase.sql dans Supabase.'
+        :'Échec de l\'enregistrement. Réessaie.';
+    });
+});
 
 function cloudStore(sb,userId){
   var cbk=null;
@@ -477,9 +567,9 @@ function renderListe(){
 function renderAll(){ renderSelect(); renderFiche(); if(view==='liste') renderListe(); }
 function setView(v){
   view=v;
-  $('#viewFiche').hidden=v!=='fiche'; $('#viewListe').hidden=v!=='liste';
+  $('#viewFiche').hidden=v!=='fiche'; $('#viewListe').hidden=v!=='liste'; $('#viewProfil').hidden=v!=='profil';
   $('#tabFiche').setAttribute('aria-pressed',v==='fiche'); $('#tabListe').setAttribute('aria-pressed',v==='liste');
-  if(v==='fiche') renderAll(); else renderListe();
+  if(v==='fiche') renderAll(); else if(v==='liste') renderListe(); else renderProfil();
 }
 function rememberLast(){ try{ localStorage.setItem('journal-ecoute-last',currentId||''); }catch(e){} }
 
@@ -698,6 +788,9 @@ function showLogin(){
 function startCloud(sb,session){
   $('#viewLogin').hidden=true; document.querySelector('.tabs').hidden=false;
   $('#btnLogout').hidden=false; setView('fiche'); setStatus('Chargement…');
+  userEmail=session.user.email||''; profileApi=profileStore(sb,session.user.id);
+  $('#btnProfile').hidden=false; paintWho();
+  profileApi.load().then(function(d){ if(d){ profile={pseudo:d.pseudo||'',avatar:d.avatar||''}; paintWho(); } }).catch(function(){});
   start(cloudStore(sb,session.user.id));
 }
 if(SUPABASE_URL&&SUPABASE_KEY){
