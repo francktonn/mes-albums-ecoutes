@@ -99,6 +99,32 @@ button.tile:hover .tn{text-decoration:underline;text-underline-offset:3px}
 #status{font:400 12px var(--mono);color:var(--mute)}
 #status.warn{color:var(--accent)}
 #status{position:fixed;right:16px;bottom:12px;z-index:5;background:var(--bg);padding:2px 6px;font-size:11px}
+
+.cal-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.cal-year{display:flex;align-items:center;gap:10px;font:500 13px var(--mono)}
+.cal-year .link{font-size:16px;text-decoration:none;padding:0 4px}
+.cal-months{display:flex;gap:2px}
+.cal-m{position:relative;background:none;border:0;padding:8px 6px 2px;font:500 10px var(--mono);color:var(--mute);letter-spacing:.08em}
+.cal-m:hover{color:var(--text)}
+.cal-m::before{content:"";position:absolute;left:50%;top:0;width:8px;height:1px;margin-left:-4px;background:transparent}
+.cal-m.has::before{background:var(--line);background:var(--mute);opacity:.5}
+.cal-m.on{color:var(--text);font-weight:500}
+.cal-m.on::before{width:3px;height:12px;margin-left:-1.5px;background:var(--text);opacity:1;top:-8px}
+.cal-title{font:500 24px/1.2 var(--sans);text-transform:capitalize;margin:6px 0 18px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-w{font:500 10px var(--mono);color:var(--mute);letter-spacing:.08em;padding:0 0 4px 2px}
+.cal-d,.cal-pad{aspect-ratio:1/1.15}
+.cal-d{position:relative;display:block;padding:0;border:1px solid var(--line);border-radius:3px;background:var(--panel);overflow:hidden;color:inherit;text-align:left}
+.cal-d img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cal-d.has{cursor:pointer;border-color:transparent}
+.cal-d.has:hover,.cal-d.sel{outline:1px solid var(--text);outline-offset:0}
+.cal-d.today{border-color:var(--text)}
+.cal-num{position:absolute;left:6px;top:4px;font:400 10px var(--mono);color:var(--mute)}
+.cal-d.has .cal-num{color:var(--text);background:rgba(18,18,17,.72);padding:0 4px;left:0;top:0;border-radius:0 0 3px 0;font-size:10px}
+.cal-v{position:absolute;left:0;bottom:0;background:rgba(18,18,17,.78);color:var(--text);font:500 11px var(--mono);padding:1px 6px;border-radius:0 3px 0 0}
+.cal-n{position:absolute;right:4px;top:4px;background:var(--bg);color:var(--accent);font:500 10px var(--mono);padding:1px 6px;border-radius:9px}
+.cal-t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px 6px 18px;text-align:center;font-size:11px;line-height:1.2;color:var(--mute);overflow:hidden}
+@media (max-width:640px){.cal{gap:3px}.cal-v{font-size:9px;padding:0 4px}.cal-n{font-size:9px;padding:0 4px}.cal-t{font-size:9px}.cal-title{font-size:20px}}
 </style>
 <header class="bar">
   <h1>Journal d'écoute</h1>
@@ -1178,22 +1204,72 @@ function sharedItem(r){
   var a=normalize({name:r.name,artist:r.artist,tracks:Array.isArray(r.tracks)?r.tracks.slice(0,100):[],rated:Number(r.rated)||0,cover:safeImg(r.thumb)});
   return {id:r.album_id,a:a,s:stats(a)};
 }
-/* historique : les albums du plus récemment noté au plus ancien, regroupés par jour */
+/* historique : calendrier mensuel, une pochette par jour noté */
+var histFor=null, histY=0, histM=0, histDay=null;
 function renderHistory(){
   var box=$('#mHisto'); box.textContent='';
-  var items=theirList.items().map(function(x){ return {x:x,t:x.a.rated||x.a.created||0}; }).sort(function(a,b){ return b.t-a.t; });
+  var items=theirList.items().map(function(x){ return {x:x,t:x.a.rated||x.a.created||0}; }).filter(function(i){ return i.t; }).sort(function(a,b){ return b.t-a.t; });
   if(!items.length){ box.appendChild(el('p','hint','Aucun album noté pour l\'instant.')); return; }
-  var last=null, ul=null;
-  items.forEach(function(it){
-    var x=it.x, day=it.t?new Date(it.t).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'Date inconnue';
-    if(day!==last){ last=day; var h=el('div','sec',day); h.style.marginTop=ul?'28px':'0'; box.appendChild(h); ul=el('ul','recent'); box.appendChild(ul); }
-    var li=document.createElement('li'), b=document.createElement('button'), th=el('div','rt'), mid=document.createElement('div'); b.type='button';
-    if(x.a.cover){ var im=new Image(); im.alt=''; im.src=x.a.cover; th.appendChild(im); }
-    mid.appendChild(el('div','rn',x.a.name||'(sans titre)')); if(x.a.artist) mid.appendChild(el('div','ra',x.a.artist));
-    b.appendChild(th); b.appendChild(mid); b.appendChild(el('div','rv',fmt(x.s.avg,2)));
-    b.addEventListener('click',function(){ theirList.pick(x); });
-    li.appendChild(b); ul.appendChild(li);
+  var now=new Date();
+  if(histFor!==memberReq){ histFor=memberReq; var d0=new Date(items[0].t); histY=d0.getFullYear(); histM=d0.getMonth(); histDay=null; }
+  var byDay={}, monthHas={};
+  items.forEach(function(i){ var d=new Date(i.t), k=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(); (byDay[k]=byDay[k]||[]).push(i); if(d.getFullYear()===histY) monthHas[d.getMonth()]=1; });
+  /* en-tête : année + lettres des mois */
+  var head=el('div','cal-head'), yr=el('div','cal-year');
+  var pv=el('button','link','‹'), nx=el('button','link','›'); pv.type=nx.type='button';
+  pv.setAttribute('aria-label','Année précédente'); nx.setAttribute('aria-label','Année suivante');
+  pv.addEventListener('click',function(){ histY--; histDay=null; renderHistory(); });
+  nx.addEventListener('click',function(){ histY++; histDay=null; renderHistory(); });
+  yr.appendChild(pv); yr.appendChild(el('span',null,String(histY))); yr.appendChild(nx);
+  var ms=el('div','cal-months'), L=['J','F','M','A','M','J','J','A','S','O','N','D'];
+  L.forEach(function(l,m){
+    var b=el('button','cal-m'+(m===histM?' on':'')+(monthHas[m]?' has':''),l); b.type='button';
+    b.setAttribute('aria-label',new Date(histY,m,1).toLocaleDateString('fr-FR',{month:'long'})); b.setAttribute('aria-pressed',m===histM);
+    b.addEventListener('click',function(){ histM=m; histDay=null; renderHistory(); });
+    ms.appendChild(b);
   });
+  head.appendChild(yr); head.appendChild(ms); box.appendChild(head);
+  var title=el('div','cal-title',new Date(histY,histM,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'})); box.appendChild(title);
+  /* grille */
+  var grid=el('div','cal');
+  ['LUN','MAR','MER','JEU','VEN','SAM','DIM'].forEach(function(w){ grid.appendChild(el('div','cal-w',w)); });
+  var first=(new Date(histY,histM,1).getDay()+6)%7, days=new Date(histY,histM+1,0).getDate();
+  for(var i=0;i<first;i++) grid.appendChild(el('div','cal-pad'));
+  for(let d=1;d<=days;d++){
+    var list=byDay[histY+'-'+histM+'-'+d]||[], isToday=now.getFullYear()===histY&&now.getMonth()===histM&&now.getDate()===d;
+    var c=document.createElement(list.length?'button':'div'); c.className='cal-d'+(list.length?' has':'')+(isToday?' today':'')+(histDay===d?' sel':'');
+    if(list.length){
+      c.type='button'; var x=list[0].x, cover=x.a.cover?x.a.cover:'';
+      c.setAttribute('aria-label',d+' : '+list.map(function(l){ return l.x.a.name; }).join(', '));
+      if(cover){ var im=new Image(); im.alt=''; im.src=cover; c.appendChild(im); } else c.appendChild(el('span','cal-t',x.a.name||'(sans titre)'));
+      c.appendChild(el('span','cal-v',fmt(x.s.avg,1)));
+      if(list.length>1) c.appendChild(el('span','cal-n','+'+(list.length-1)));
+      c.addEventListener('click',function(){
+        if(list.length===1){ theirList.pick(list[0].x); return; }
+        histDay=(histDay===d)?null:d; renderHistory();
+      });
+    }
+    c.appendChild(el('span','cal-num',String(d)));
+    grid.appendChild(c);
+  }
+  box.appendChild(grid);
+  /* détail d'un jour avec plusieurs albums */
+  if(histDay){
+    var dl=byDay[histY+'-'+histM+'-'+histDay]||[];
+    if(dl.length){
+      var h=el('div','sec',new Date(histY,histM,histDay).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})); h.style.marginTop='26px'; box.appendChild(h);
+      var ul=el('ul','recent');
+      dl.forEach(function(it){
+        var x=it.x, li=document.createElement('li'), b=document.createElement('button'), th=el('div','rt'), mid=document.createElement('div'); b.type='button';
+        if(x.a.cover){ var im=new Image(); im.alt=''; im.src=x.a.cover; th.appendChild(im); }
+        mid.appendChild(el('div','rn',x.a.name||'(sans titre)')); if(x.a.artist) mid.appendChild(el('div','ra',x.a.artist));
+        b.appendChild(th); b.appendChild(mid); b.appendChild(el('div','rv',fmt(x.s.avg,2)));
+        b.addEventListener('click',function(){ theirList.pick(x); });
+        li.appendChild(b); ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+  }
 }
 function showMemberTab(tab){
   memberTab=tab;
