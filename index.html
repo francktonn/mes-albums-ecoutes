@@ -432,8 +432,9 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
   <nav class="tabs" aria-label="Contenu du profil" style="margin-bottom:26px">
     <button class="tab" id="mTabProfil" aria-pressed="true">Profil</button>
     <button class="tab" id="mTabAlbums" aria-pressed="false">Albums</button>
+    <button class="tab" id="mTabHisto" aria-pressed="false">Historique</button>
   </nav>
-  <div id="mAlbums" hidden><div class="k" id="mAlbumsMsg" role="status"></div><div id="mList"></div></div>
+  <div id="mAlbums" hidden><div class="k" id="mAlbumsMsg" role="status"></div><div id="mList"></div><div id="mHisto" hidden></div></div>
   <div id="mOverview">
   <div class="sec">Top 4</div>
   <div class="top4" id="mTop"></div>
@@ -1177,24 +1178,47 @@ function sharedItem(r){
   var a=normalize({name:r.name,artist:r.artist,tracks:Array.isArray(r.tracks)?r.tracks.slice(0,100):[],rated:Number(r.rated)||0,cover:safeImg(r.thumb)});
   return {id:r.album_id,a:a,s:stats(a)};
 }
+/* historique : les albums du plus récemment noté au plus ancien, regroupés par jour */
+function renderHistory(){
+  var box=$('#mHisto'); box.textContent='';
+  var items=theirList.items().map(function(x){ return {x:x,t:x.a.rated||x.a.created||0}; }).sort(function(a,b){ return b.t-a.t; });
+  if(!items.length){ box.appendChild(el('p','hint','Aucun album noté pour l\'instant.')); return; }
+  var last=null, ul=null;
+  items.forEach(function(it){
+    var x=it.x, day=it.t?new Date(it.t).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'Date inconnue';
+    if(day!==last){ last=day; var h=el('div','sec',day); h.style.marginTop=ul?'28px':'0'; box.appendChild(h); ul=el('ul','recent'); box.appendChild(ul); }
+    var li=document.createElement('li'), b=document.createElement('button'), th=el('div','rt'), mid=document.createElement('div'); b.type='button';
+    if(x.a.cover){ var im=new Image(); im.alt=''; im.src=x.a.cover; th.appendChild(im); }
+    mid.appendChild(el('div','rn',x.a.name||'(sans titre)')); if(x.a.artist) mid.appendChild(el('div','ra',x.a.artist));
+    b.appendChild(th); b.appendChild(mid); b.appendChild(el('div','rv',fmt(x.s.avg,2)));
+    b.addEventListener('click',function(){ theirList.pick(x); });
+    li.appendChild(b); ul.appendChild(li);
+  });
+}
 function showMemberTab(tab){
   memberTab=tab;
-  var al=tab==='albums';
-  $('#mTabAlbums').setAttribute('aria-pressed',al); $('#mTabProfil').setAttribute('aria-pressed',!al);
-  $('#mAlbums').hidden=!al; $('#mOverview').hidden=al;
-  if(!al) return;
-  var msg=$('#mAlbumsMsg'), box=$('#mList'), uid=memberReq, seq=++memberSeq;
-  if(uid===myId){ msg.textContent=''; box.hidden=false; renderList(theirList); return; }
-  box.hidden=!memberRows; msg.textContent=memberRows?'':'Chargement…';
-  if(memberRows) renderList(theirList);
+  var other=tab!=='profil';
+  $('#mTabProfil').setAttribute('aria-pressed',!other);
+  $('#mTabAlbums').setAttribute('aria-pressed',tab==='albums'); $('#mTabHisto').setAttribute('aria-pressed',tab==='historique');
+  $('#mAlbums').hidden=!other; $('#mOverview').hidden=other;
+  if(!other) return;
+  var msg=$('#mAlbumsMsg'), uid=memberReq, seq=++memberSeq;
+  function draw(ready){
+    $('#mList').hidden=!ready||tab!=='albums'; $('#mHisto').hidden=!ready||tab!=='historique';
+    if(!ready) return;
+    if(tab==='albums') renderList(theirList); else renderHistory();
+  }
+  if(uid===myId){ msg.textContent=''; draw(true); return; }
+  msg.textContent=memberRows?'':'Chargement…'; draw(!!memberRows);
   profileApi.sharedList(uid).then(function(rows){
     if(seq!==memberSeq||uid!==memberReq) return;
     memberRows=rows.map(sharedItem).filter(function(x){ return x.s.rated; });
-    msg.textContent=''; box.hidden=false; renderList(theirList);
+    msg.textContent=''; draw(true);
   }).catch(function(){ if(seq===memberSeq&&!memberRows) msg.textContent='Albums indisponibles pour l\'instant.'; });
 }
 $('#mTabProfil').addEventListener('click',function(){ showMemberTab('profil'); });
 $('#mTabAlbums').addEventListener('click',function(){ showMemberTab('albums'); });
+$('#mTabHisto').addEventListener('click',function(){ showMemberTab('historique'); });
 function resetFiche(){ $('#delConfirm').hidden=true; $('#finder').hidden=true; $('#finderConfirm').hidden=true; pending=null; }
 function openFiche(id){ if(id===addingId) addingId=null; currentId=id; ficheMode='view'; rememberLast(); resetFiche(); setView('fiche'); window.scrollTo(0,0); }
 function openAdd(id){ addingId=id; setView('ajout'); window.scrollTo(0,0); }
