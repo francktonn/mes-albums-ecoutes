@@ -635,7 +635,16 @@ function profileStore(sb,userId){
     saveShared:function(id,d,h){ return sb.from('shared_albums').upsert({user_id:userId,album_id:id,data:d,h:h,updated_at:new Date().toISOString()},{onConflict:'user_id,album_id'}).then(chk); },
     deleteShared:function(id){ return sb.from('shared_albums').delete().eq('user_id',userId).eq('album_id',id).then(chk); },
     sharedAlbum:function(uid,aid){ return sb.from('shared_albums').select('data').eq('user_id',uid).eq('album_id',aid).maybeSingle().then(chk).then(function(r){ return r.data?r.data.data:null; }); },
-    sharedList:function(uid){ return sb.from('shared_albums').select('album_id,name:data->>name,artist:data->>artist,thumb:data->>thumb,rated:data->rated,tracks:data->tracks').eq('user_id',uid).then(chk).then(function(r){ return r.data||[]; }); },
+    sharedList:function(uid){ return sb.from('shared_albums').select('album_id,name:data->>name,artist:data->>artist,thumb:data->>thumb,rated:data->rated,tracks:data->tracks').eq('user_id',uid).then(chk).then(function(r){
+      var rows=r.data||[], miss=rows.filter(function(x){ return !x.thumb; }).map(function(x){ return x.album_id; });
+      if(!miss.length) return rows;
+      /* albums partagés sans miniature : on reprend la pochette entière */
+      return sb.from('shared_albums').select('album_id,cover:data->>cover').eq('user_id',uid).in('album_id',miss).then(chk).then(function(c){
+        var m={}; (c.data||[]).forEach(function(x){ m[x.album_id]=x.cover; });
+        rows.forEach(function(x){ if(!x.thumb) x.thumb=m[x.album_id]||''; });
+        return rows;
+      });
+    }); },
     followers:function(id){ return sb.from('follows').select('follower_id').eq('followed_id',id).then(chk).then(function(r){ return (r.data||[]).map(function(x){ return x.follower_id; }); }); },
     following:function(id){ return sb.from('follows').select('followed_id').eq('follower_id',id).then(chk).then(function(r){ return (r.data||[]).map(function(x){ return x.followed_id; }); }); },
     follow:function(id){ return sb.from('follows').insert({follower_id:userId,followed_id:id}).then(function(r){ if(r.error&&r.error.code!=='23505') throw r.error; }); },
