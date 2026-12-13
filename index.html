@@ -162,7 +162,7 @@ select:disabled{opacity:.5}
 #smartList img{width:56px;height:56px;display:block;background:var(--panel)}
 #smartList small{display:block;font:400 12px var(--mono);color:var(--mute)}
   </style>
-  <input class="srch" id="smartQ" type="search" placeholder="Nom de l'album, artiste, ou les deux" aria-label="Chercher un album" autocomplete="off" spellcheck="false">
+  <input class="srch" id="smartQ" type="search" placeholder="Nom de l'album, artiste, ou lien Spotify" aria-label="Chercher un album" autocomplete="off" spellcheck="false">
   <div class="k" id="smartMsg" role="status" style="margin:12px 0"></div>
   <ul id="smartList"></ul>
   <p class="hint" style="margin:28px 0 10px">Introuvable ? Ajoute-le à la main :</p>
@@ -292,7 +292,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
           <button class="btn main" id="finderYes">Remplacer</button>
           <button class="btn" id="finderNo">Annuler</button>
         </div>
-        <p class="hint">Données : iTunes (Apple).</p>
+        <p class="hint">Données : Spotify.</p>
       </div>
       <details class="bulk" id="bulk">
         <summary>Ajouter plusieurs titres d'un coup</summary>
@@ -1296,93 +1296,55 @@ $('#bulkAdd').addEventListener('click',function(){
   var first=$('#rows').rows[a.tracks.length-lines.length]; if(first) first.querySelector('.n').focus();
 });
 
-/* ---------- recherche d'albums (iTunes Search API, sans clé) ---------- */
-var ITUNES='https://itunes.apple.com/', finding=0, pending=null;
+/* ---------- recherche d'albums (Spotify, via la fonction Supabase « spotify ») ---------- */
+var finding=0, pending=null;
 function fmsg(t){ $('#finderMsg').textContent=t; }
 function norm(x){ return x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
-/* appel direct, puis en JSONP si le navigateur le bloque */
-function jsonp(url){
-  return new Promise(function(res,rej){
-    var name='itunesCb'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), sc=document.createElement('script');
-    var timer=setTimeout(function(){ done(); rej(new Error('delai')); },10000);
-    function done(){ clearTimeout(timer); sc.remove(); window[name]=function(){}; }
-    window[name]=function(d){ done(); res(d); };
-    sc.onerror=function(){ done(); rej(new Error('reseau')); };
-    sc.src=url+'&callback='+name; document.head.appendChild(sc);
-  });
-}
-function itunes(path){
-  var url=ITUNES+path;
-  return fetch(url).then(function(r){ if(!r.ok) throw new Error('http'+r.status); return r.json(); }).catch(function(){ return jsonp(url); });
-}
-function cleanName(n){ return String(n||'').replace(/\s+-\s+(Single|EP)$/i,''); }
-function art(r,size){ return String(r.artworkUrl100||'').replace('100x100bb',size+'x'+size+'bb'); }
-/* réponses gardées en mémoire : Apple limite le nombre d'appels par minute */
+/* réponses gardées en mémoire pour économiser le quota */
 var cache=new Map();
-function cached(path){
-  if(!cache.has(path)) cache.set(path,itunes(path).catch(function(e){ cache.delete(path); throw e; }));
-  return cache.get(path);
+function call(body){
+  var key=JSON.stringify(body);
+  if(!cache.has(key)){
+    var p=(typeof sb==='undefined')?Promise.reject(new Error('local')):sb.functions.invoke('spotify',{body:body}).then(function(r){
+      if(!r.error) return r.data;
+      var res=r.error.context;
+      return Promise.resolve(res&&res.json?res.json():null).catch(function(){ return null; }).then(function(d){ throw new Error(d&&d.error||'indisponible'); });
+    });
+    cache.set(key,p); p.catch(function(){ cache.delete(key); });
+  }
+  return cache.get(key);
 }
-function albumResults(path,country){
-  return cached(path+'&country='+country).then(function(d){
-    return (d.results||[]).filter(function(r){ return r.collectionId&&r.collectionName&&r.wrapperType!=='artist'; })
-      .map(function(r){ return Object.assign({store:country},r); });
-  });
-}
-/* si la recherche contient le nom d'un artiste, on ajoute toute sa discographie */
-function discography(q){
-  var words=' '+norm(q)+' ';
-  return cached('search?term='+encodeURIComponent(q)+'&media=music&entity=musicArtist&limit=5&country=FR').then(function(d){
-    var found=(d.results||[]).find(function(x){ var n=norm(x.artistName||''); return n&&(words.indexOf(' '+n+' ')>=0||(' '+n+' ').indexOf(words)>=0); });
-    /* « artiste + titre » : la recherche d'artiste ne renvoie rien, on passe par les albums trouvés */
-    return found?found.artistId:null;
-  }).then(function(id){ return id?albumResults('lookup?id='+id+'&entity=album&limit=200','FR'):[]; });
-}
-function artistInQuery(q,list){
-  var words=' '+norm(q)+' ';
-  var r=list.find(function(x){ var n=norm(x.artistName||''); return x.artistId&&n&&words.indexOf(' '+n+' ')>=0; });
-  return r?albumResults('lookup?id='+r.artistId+'&entity=album&limit=200','FR'):Promise.resolve([]);
+function why(e){
+  var m=e&&e.message;
+  if(m==='quota') return 'Trop de recherches pour l\'instant. Réessaie dans quelques minutes.';
+  if(m==='secrets'||m==='cle') return 'Recherche mal configurée : vérifie les deux secrets Spotify dans Supabase.';
+  if(m==='connexion') return 'Session expirée : recharge la page et reconnecte-toi.';
+  return 'Recherche Spotify indisponible pour l\'instant.';
 }
 function searchAlbums(q){
-  var words=norm(q).split(' ').filter(Boolean), term=encodeURIComponent(q);
-  function score(r){
-    var text=' '+norm(r.collectionName+' '+(r.artistName||''));
-    return words.filter(function(w){ return text.indexOf(' '+w)<0; }).length;
-  }
-  function none(){ return []; }
-  var base='search?term='+term+'&media=music&entity=album&limit=200';
-  return Promise.all([albumResults(base,'FR'),discography(q).catch(none)]).then(function(x){
-    var list=x[0].concat(x[1]);
-    return (x[1].length?Promise.resolve([]):artistInQuery(q,x[0]).catch(none)).then(function(more){
-      list=list.concat(more);
-      /* rien d'exact en France : on regarde aussi le catalogue américain */
-      if(list.some(function(r){ return !score(r); })) return list;
-      return albumResults(base,'US').catch(none).then(function(us){ return list.concat(us); });
-    });
-  }).then(function(all){
+  var words=norm(q).split(' ').filter(Boolean);
+  return call({action:'search',q:q}).then(function(d){
     var seen=new Map();
-    all.forEach(function(r,i){
-      var key=(norm(r.collectionName)||r.collectionName)+'|'+norm(r.artistName||'')+'|'+r.trackCount, o=seen.get(key);
+    (d.results||[]).forEach(function(r,i){
+      var key=(norm(r.collectionName)||r.collectionName)+'|'+norm(r.artistName)+'|'+r.trackCount;
+      var text=' '+norm(r.collectionName+' '+r.artistName);
       /* d'abord les albums qui contiennent tous les mots tapés, les singles en dernier */
-      var rank=score(r)*10000+(/ - Single$/i.test(r.collectionName)?5000:0)+i;
-      if(!o) seen.set(key,{r:r,rank:rank});
-      else if(r.collectionExplicitness==='explicit'&&o.r.collectionExplicitness!=='explicit') o.r=r;
+      var rank=words.filter(function(w){ return text.indexOf(' '+w)<0; }).length*10000+(r.single?5000:0)+i;
+      if(!seen.has(key)) seen.set(key,{r:r,rank:rank});
     });
-    return Array.from(seen.values()).sort(function(x,y){ return x.rank-y.rank; }).slice(0,60).map(function(x){ return x.r; });
+    return Array.from(seen.values()).sort(function(x,y){ return x.rank-y.rank; }).map(function(x){ return x.r; });
   });
 }
+function spotifyId(q){ var m=q.match(/(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?album\/|spotify:album:)([A-Za-z0-9]{22})/i); return m?m[1]:''; }
 function albumTracks(r){
-  return itunes('lookup?id='+encodeURIComponent(r.collectionId)+'&entity=song&country='+(r.store||'FR')+'&limit=200').then(function(d){
-    var titles=(d.results||[]).filter(function(t){ return t.wrapperType==='track'&&t.kind==='song'; })
-      .sort(function(x,y){ return (x.discNumber||1)-(y.discNumber||1)||x.trackNumber-y.trackNumber; })
-      .map(function(t){ return String(t.trackName||''); });
-    if(!titles.length) throw new Error('vide');
-    return titles;
+  return call({action:'album',id:r.collectionId}).then(function(d){
+    if(!d.tracks||!d.tracks.length) throw new Error('vide');
+    return d.tracks.map(String);
   });
 }
 function fetchCover(r){
   if(!r.artworkUrl100) return Promise.reject(new Error('c'));
-  return fetch(art(r,600)).then(function(x){ if(!x.ok) throw new Error('c'); return x.blob(); }).then(readCover);
+  return fetch(r.artworkUrl100).then(function(x){ if(!x.ok) throw new Error('c'); return x.blob(); }).then(readCover);
 }
 function missing(r,n){ return r.trackCount>n?' Attention : '+(r.trackCount-n)+' titre(s) indisponible(s) dans le catalogue.':''; }
 function details(r){ return [String(r.releaseDate||'').slice(0,4),r.trackCount?plural(r.trackCount,'titre','titres'):''].filter(Boolean).join(' · '); }
@@ -1395,6 +1357,13 @@ function smartSearch(){
   clearTimeout(smartTimer);
   var q=$('#smartQ').value.trim(), my=++smartSeq;
   if(q.length<2){ $('#smartList').textContent=''; smsg(''); return; }
+  var link=spotifyId(q);
+  if(link){
+    $('#smartList').textContent=''; smsg('Lecture du lien…');
+    call({action:'album',id:link}).then(function(d){ if(my===smartSeq) smartAdd(d.album); }).catch(function(e){ if(my===smartSeq) smsg(why(e)); });
+    return;
+  }
+  if(/^https?:/i.test(q)){ smsg('Colle le lien d\'un album Spotify (open.spotify.com/album/…).'); return; }
   smsg('Recherche…');
   searchAlbums(q).then(function(list){
     if(my!==smartSeq) return;
@@ -1402,15 +1371,15 @@ function smartSearch(){
     smsg(list.length?'Clique sur le bon album :':'Aucun résultat. Vérifie l\'orthographe, ou ajoute-le à la main.');
     list.forEach(function(r){
       var li=document.createElement('li'), b=document.createElement('button'), im=new Image(), txt=document.createElement('span'); b.type='button';
-      im.alt=''; im.src=art(r,120); b.appendChild(im);
-      txt.appendChild(el('span','sn',cleanName(r.collectionName))); txt.appendChild(el('small',null,[r.artistName,details(r)].filter(Boolean).join(' · ')));
+      im.alt=''; im.src=r.artworkUrl100; b.appendChild(im);
+      txt.appendChild(el('span','sn',r.collectionName)); txt.appendChild(el('small',null,[r.artistName,details(r)].filter(Boolean).join(' · ')));
       b.appendChild(txt); b.addEventListener('click',function(){ smartAdd(r); });
       li.appendChild(b); ul.appendChild(li);
     });
-  }).catch(function(){ if(my===smartSeq) smsg('Recherche impossible pour l\'instant. Réessaie dans une minute.'); });
+  }).catch(function(e){ if(my===smartSeq) smsg(why(e)); });
 }
 function smartAdd(r){
-  var name=cleanName(r.collectionName), artist=String(r.artistName||''), found=null, my=++smartSeq;
+  var name=r.collectionName, artist=String(r.artistName||''), found=null, my=++smartSeq;
   albums.forEach(function(a,id){ if(!found&&norm(name)&&norm(a.name)+'|'+norm(a.artist)===norm(name)+'|'+norm(artist)) found=id; });
   if(found){ smartReset(); openFiche(found); setStatus('Tu as déjà cet album dans ta liste.'); return; }
   smsg('Récupération des titres…');
@@ -1441,11 +1410,11 @@ $('#btnFind').addEventListener('click',function(){
     fmsg('Choisis la bonne version :');
     list.forEach(function(r){
       var li=document.createElement('li'), b=document.createElement('button'); b.type='button';
-      b.appendChild(document.createTextNode(cleanName(r.collectionName)+' · '+r.artistName));
+      b.appendChild(document.createTextNode(r.collectionName+' · '+r.artistName));
       b.appendChild(el('small',null,details(r))); b.addEventListener('click',function(){ pick(r); });
       li.appendChild(b); $('#cands').appendChild(li);
     });
-  }).catch(function(){ if(my===finding) fmsg('Recherche impossible pour l\'instant. Réessaie dans une minute.'); });
+  }).catch(function(e){ if(my===finding) fmsg(why(e)); });
 });
 function pick(r){
   var a=cur(); if(!a) return;
