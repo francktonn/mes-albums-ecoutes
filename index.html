@@ -154,12 +154,23 @@ select:disabled{opacity:.5}
 #newForm input:focus{border-bottom-color:var(--text);outline:0}
 </style>
 <section id="viewAjout" hidden style="padding-top:28px">
+  <style>
+#smartQ{max-width:520px}
+#smartList{list-style:none;margin:0;padding:0;max-width:620px}
+#smartList button{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0}
+#smartList button:hover .sn{text-decoration:underline;text-underline-offset:3px}
+#smartList img{width:56px;height:56px;display:block;background:var(--panel)}
+#smartList small{display:block;font:400 12px var(--mono);color:var(--mute)}
+  </style>
+  <input class="srch" id="smartQ" type="search" placeholder="Nom de l'album, artiste, ou les deux" aria-label="Chercher un album" autocomplete="off" spellcheck="false">
+  <div class="k" id="smartMsg" role="status" style="margin:12px 0"></div>
+  <ul id="smartList"></ul>
+  <p class="hint" style="margin:28px 0 10px">Introuvable ? Ajoute-le à la main :</p>
   <form id="newForm" autocomplete="off">
     <input id="newName" placeholder="Titre de l'album" aria-label="Titre de l'album" required>
     <input id="newArtist" placeholder="Artiste" aria-label="Artiste">
     <button class="btn main" type="submit">Ajouter</button>
   </form>
-  <p class="hint">Pour un album qui n'est pas encore dans ta liste. Tu pourras ensuite écrire les notes et le top ici.</p>
 </section>
 
 <section id="viewFiche" hidden>
@@ -281,7 +292,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
           <button class="btn main" id="finderYes">Remplacer</button>
           <button class="btn" id="finderNo">Annuler</button>
         </div>
-        <p class="hint">Données : MusicBrainz et Cover Art Archive.</p>
+        <p class="hint">Données : iTunes (Apple).</p>
       </div>
       <details class="bulk" id="bulk">
         <summary>Ajouter plusieurs titres d'un coup</summary>
@@ -1285,44 +1296,121 @@ $('#bulkAdd').addEventListener('click',function(){
   var first=$('#rows').rows[a.tracks.length-lines.length]; if(first) first.querySelector('.n').focus();
 });
 
-/* ---------- recherche des titres (MusicBrainz) ---------- */
-var MB='https://musicbrainz.org/ws/2/', finding=0, pending=null;
-function esc(q){ return q.replace(/(["\\])/g,'\\$1'); }
+/* ---------- recherche d'albums (iTunes Search API, sans clé) ---------- */
+var ITUNES='https://itunes.apple.com/', finding=0, pending=null;
 function fmsg(t){ $('#finderMsg').textContent=t; }
-function norm(x){ return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
-function mbGet(url){ return fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){ if(!r.ok) throw new Error('http'+r.status); return r.json(); }); }
-function credit(r){ return (r['artist-credit']||[]).map(function(c){ return (c.name||'')+(c.joinphrase||''); }).join('')||''; }
-function search(q){ return mbGet(MB+'release/?query='+encodeURIComponent(q)+'&fmt=json&limit=25'); }
+function norm(x){ return x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+/* appel direct, puis en JSONP si le navigateur le bloque */
+function jsonp(url){
+  return new Promise(function(res,rej){
+    var name='itunesCb'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), sc=document.createElement('script');
+    var timer=setTimeout(function(){ done(); rej(new Error('delai')); },10000);
+    function done(){ clearTimeout(timer); sc.remove(); window[name]=function(){}; }
+    window[name]=function(d){ done(); res(d); };
+    sc.onerror=function(){ done(); rej(new Error('reseau')); };
+    sc.src=url+'&callback='+name; document.head.appendChild(sc);
+  });
+}
+function itunes(path){
+  var url=ITUNES+path;
+  return fetch(url).then(function(r){ if(!r.ok) throw new Error('http'+r.status); return r.json(); }).catch(function(){ return jsonp(url); });
+}
+function cleanName(n){ return String(n||'').replace(/\s+-\s+(Single|EP)$/i,''); }
+function art(r,size){ return String(r.artworkUrl100||'').replace('100x100bb',size+'x'+size+'bb'); }
+function searchAlbums(q){
+  var words=norm(q).split(' ').filter(Boolean);
+  return itunes('search?term='+encodeURIComponent(q)+'&media=music&entity=album&country=FR&limit=40').then(function(d){
+    var seen=new Map();
+    (d.results||[]).forEach(function(r,i){
+      var key=(norm(r.collectionName||'')||r.collectionName)+'|'+norm(r.artistName||'')+'|'+r.trackCount, o=seen.get(key);
+      var text=' '+norm((r.collectionName||'')+' '+(r.artistName||''));
+      /* d'abord les albums qui contiennent tous les mots tapés, les singles en dernier */
+      var score=words.filter(function(w){ return text.indexOf(' '+w)<0; }).length*1000+(/ - Single$/i.test(r.collectionName||'')?500:0)+i;
+      if(!o) seen.set(key,{r:r,score:score});
+      else if(r.collectionExplicitness==='explicit') o.r=r;
+    });
+    return Array.from(seen.values()).sort(function(x,y){ return x.score-y.score; }).slice(0,10).map(function(x){ return x.r; });
+  });
+}
+function albumTracks(r){
+  return itunes('lookup?id='+encodeURIComponent(r.collectionId)+'&entity=song&country=FR&limit=200').then(function(d){
+    var titles=(d.results||[]).filter(function(t){ return t.wrapperType==='track'&&t.kind==='song'; })
+      .sort(function(x,y){ return (x.discNumber||1)-(y.discNumber||1)||x.trackNumber-y.trackNumber; })
+      .map(function(t){ return String(t.trackName||''); });
+    if(!titles.length) throw new Error('vide');
+    return titles;
+  });
+}
+function fetchCover(r){
+  if(!r.artworkUrl100) return Promise.reject(new Error('c'));
+  return fetch(art(r,600)).then(function(x){ if(!x.ok) throw new Error('c'); return x.blob(); }).then(readCover);
+}
+function missing(r,n){ return r.trackCount>n?' Attention : '+(r.trackCount-n)+' titre(s) indisponible(s) dans le catalogue français.':''; }
+function details(r){ return [String(r.releaseDate||'').slice(0,4),r.trackCount?plural(r.trackCount,'titre','titres'):''].filter(Boolean).join(' · '); }
+
+/* recherche dans « Ajouter un album » */
+var smartTimer, smartSeq=0;
+function smsg(t){ $('#smartMsg').textContent=t; }
+function smartReset(){ clearTimeout(smartTimer); smartSeq++; $('#smartQ').value=''; $('#smartList').textContent=''; smsg(''); }
+function smartSearch(){
+  clearTimeout(smartTimer);
+  var q=$('#smartQ').value.trim(), my=++smartSeq;
+  if(q.length<2){ $('#smartList').textContent=''; smsg(''); return; }
+  smsg('Recherche…');
+  searchAlbums(q).then(function(list){
+    if(my!==smartSeq) return;
+    var ul=$('#smartList'); ul.textContent='';
+    smsg(list.length?'Clique sur le bon album :':'Aucun résultat. Vérifie l\'orthographe, ou ajoute-le à la main.');
+    list.forEach(function(r){
+      var li=document.createElement('li'), b=document.createElement('button'), im=new Image(), txt=document.createElement('span'); b.type='button';
+      im.alt=''; im.src=art(r,120); b.appendChild(im);
+      txt.appendChild(el('span','sn',cleanName(r.collectionName))); txt.appendChild(el('small',null,[r.artistName,details(r)].filter(Boolean).join(' · ')));
+      b.appendChild(txt); b.addEventListener('click',function(){ smartAdd(r); });
+      li.appendChild(b); ul.appendChild(li);
+    });
+  }).catch(function(){ if(my===smartSeq) smsg('Recherche impossible pour l\'instant. Réessaie dans une minute.'); });
+}
+function smartAdd(r){
+  var name=cleanName(r.collectionName), artist=String(r.artistName||''), found=null, my=++smartSeq;
+  albums.forEach(function(a,id){ if(!found&&norm(name)&&norm(a.name)+'|'+norm(a.artist)===norm(name)+'|'+norm(artist)) found=id; });
+  if(found){ smartReset(); openFiche(found); setStatus('Tu as déjà cet album dans ta liste.'); return; }
+  smsg('Récupération des titres…');
+  albumTracks(r).then(function(titles){
+    return fetchCover(r).catch(function(){ return ''; }).then(function(cover){
+      if(my!==smartSeq||view!=='ajout') return;
+      var id=newId(), a=blank(name,artist);
+      a.cover=cover; a.tracks=titles.map(function(t){ return {t:t,n:null,top:null}; });
+      albums.set(id,a); loaded=true; smartReset(); openAdd(id); flush(id);
+      if(missing(r,titles.length)) setStatus(missing(r,titles.length).trim(),true);
+    });
+  }).catch(function(){ if(my===smartSeq) smsg('Impossible de récupérer cet album. Essaie une autre version.'); });
+}
+$('#smartQ').addEventListener('input',function(){ clearTimeout(smartTimer); smartSeq++; smartTimer=setTimeout(smartSearch,600); });
+$('#smartQ').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); smartSearch(); } });
+
+/* recherche depuis la fiche d'un album */
 $('#btnFind').addEventListener('click',function(){
   var a=cur(); if(!a) return;
   var f=$('#finder'); f.hidden=false; $('#cands').textContent=''; $('#finderConfirm').hidden=true; pending=null;
-  var name=a.name.trim(), artist=a.artist.trim();
+  var name=a.name.trim();
   if(!name){ fmsg('Donne d\'abord un titre à l\'album.'); return; }
-  var my=++finding, base='release:"'+esc(name)+'"'+(artist?' AND artist:"'+esc(artist)+'"':'');
+  var my=++finding;
   fmsg('Recherche…');
-  search(base+' AND status:official').then(function(d){ return (d.releases&&d.releases.length)?d:search(base); }).then(function(d){
+  searchAlbums((name+' '+a.artist).trim()).then(function(list){
     if(my!==finding) return;
-    var seen={}, list=[];
-    (d.releases||[]).forEach(function(r){
-      var key=norm(r.title)+'|'+norm(credit(r))+'|'+r['track-count']+'|'+(r.date||'').slice(0,4);
-      if(seen[key]) return; seen[key]=1; list.push(r);
-    });
-    list=list.slice(0,8);
     if(!list.length){ fmsg('Aucun résultat. Vérifie l\'orthographe, ou ajoute les titres à la main.'); return; }
-    fmsg('Choisis l\'édition correspondante :');
+    fmsg('Choisis la bonne version :');
     list.forEach(function(r){
       var li=document.createElement('li'), b=document.createElement('button'); b.type='button';
-      b.appendChild(document.createTextNode(r.title+' · '+credit(r)));
-      var sm=el('small',null,[(r.date||'').slice(0,4),r['track-count']?r['track-count']+' titres':'',r.country||''].filter(Boolean).join(' · '));
-      b.appendChild(sm); b.addEventListener('click',function(){ pick(r); });
+      b.appendChild(document.createTextNode(cleanName(r.collectionName)+' · '+r.artistName));
+      b.appendChild(el('small',null,details(r))); b.addEventListener('click',function(){ pick(r); });
       li.appendChild(b); $('#cands').appendChild(li);
     });
-  }).catch(function(){ if(my===finding) fmsg('Recherche impossible pour l\'instant (connexion ou limite du service). Réessaie dans un moment.'); });
+  }).catch(function(){ if(my===finding) fmsg('Recherche impossible pour l\'instant. Réessaie dans une minute.'); });
 });
 function pick(r){
   var a=cur(); if(!a) return;
-  var hasWork=a.tracks.length>0;
-  if(hasWork){
+  if(a.tracks.length){
     pending=r; $('#finderConfirm').hidden=false;
     $('#finderConfirmText').textContent='Remplacer les '+a.tracks.length+' titres actuels ? Les notes et le top des titres identiques sont gardés.';
     return;
@@ -1331,30 +1419,21 @@ function pick(r){
 }
 $('#finderNo').addEventListener('click',function(){ pending=null; $('#finderConfirm').hidden=true; });
 $('#finderYes').addEventListener('click',function(){ var r=pending; pending=null; $('#finderConfirm').hidden=true; if(r) apply(r); });
+/* « Titre (feat. X) » et « Titre » désignent le même morceau */
+function trackKey(t){ var x=t.replace(/\s*[(\[](feat|ft|with)\b[^)\]]*[)\]]/ig,''); return norm(x)||x.toLowerCase(); }
 function apply(r){
   var id=currentId, a=cur(); if(!a) return;
   $('#cands').textContent=''; fmsg('Récupération des titres…');
-  mbGet(MB+'release/'+r.id+'?inc=recordings&fmt=json').then(function(d){
-    var titles=[]; (d.media||[]).forEach(function(m){ (m.tracks||[]).forEach(function(t){ titles.push(t.title); }); });
-    if(!titles.length) throw new Error('vide');
-    var old=new Map(); a.tracks.forEach(function(t){ if(t.t) old.set(norm(t.t),t); });
-    a.tracks=titles.map(function(t){ var o=old.get(norm(t)); return {t:t,n:o?o.n:null,top:o?o.top:null}; });
-    if(!a.artist.trim()) a.artist=credit(r);
+  albumTracks(r).then(function(titles){
+    var old=new Map(); a.tracks.forEach(function(t){ if(t.t) old.set(trackKey(t.t),t); });
+    a.tracks=titles.map(function(t){ var o=old.get(trackKey(t)); return {t:t,n:o?o.n:null,top:o?o.top:null}; });
+    if(!a.artist.trim()) a.artist=String(r.artistName||'');
     queueSave(id); if(currentId===id) renderAll();
-    fmsg(titles.length+' titres ajoutés.');
-    if(!a.cover){
-      fmsg(titles.length+' titres ajoutés. Recherche de la pochette…');
-      return fetchCover(r.id,r['release-group']&&r['release-group'].id).then(function(c){
-        a.cover=c; queueSave(id); if(currentId===id) renderCover(a); fmsg(titles.length+' titres et la pochette ajoutés.');
-      }).catch(function(){ fmsg(titles.length+' titres ajoutés. Pas de pochette trouvée : tu peux en choisir une toi-même.'); });
-    }
-  }).catch(function(){ fmsg('Impossible de récupérer cette édition. Essaie-en une autre.'); });
-}
-function fetchCover(relId,rgId){
-  function go(u){ return fetch(u).then(function(r){ if(!r.ok) throw new Error('c'); return r.blob(); }).then(readCover); }
-  return go('https://coverartarchive.org/release/'+relId+'/front-500').catch(function(){
-    if(!rgId) throw new Error('c'); return go('https://coverartarchive.org/release-group/'+rgId+'/front-500');
-  });
+    var done=titles.length+' titres ajoutés.'+missing(r,titles.length); fmsg(done);
+    if(!a.cover) return fetchCover(r).then(function(c){
+      a.cover=c; queueSave(id); if(currentId===id) renderCover(a);
+    }).catch(function(){ fmsg(done+' Pas de pochette trouvée : tu peux en choisir une toi-même.'); });
+  }).catch(function(){ fmsg('Impossible de récupérer cette version. Essaie-en une autre.'); });
 }
 
 /* ---------- export / import ---------- */
@@ -1412,7 +1491,7 @@ $('#coverClear').addEventListener('click',function(){ var a=cur(); if(!a) return
 $('#cover').addEventListener('drop',function(e){ var f=e.dataTransfer&&e.dataTransfer.files[0]; setCover(f); });
 
 /* onglets et tri */
-$('#tabAjout').addEventListener('click',function(){ setView('ajout'); if(view==='ajout') $('#newName').focus(); });
+$('#tabAjout').addEventListener('click',function(){ setView('ajout'); if(view==='ajout') $('#smartQ').focus(); });
 $('#tabListe').addEventListener('click',function(){ setView('liste'); });
 $('#tabProfils').addEventListener('click',function(){ setView('profils'); });
 $('#tabAccueil').addEventListener('click',function(){ setView('accueil'); });
