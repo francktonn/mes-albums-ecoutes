@@ -84,9 +84,11 @@ button.tile:hover .tn{text-decoration:underline;text-underline-offset:3px}
 .feed li:first-child button{border-top:1px solid var(--line)}
 .feed li button{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0}
 .feed li button:hover .fn{text-decoration:underline;text-underline-offset:3px}
-.feed .ft{width:44px;height:44px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
-.feed .ft img{width:100%;height:100%;object-fit:cover;display:block}
+.feed .ft{width:44px;height:44px;background:var(--panel);border:1px solid var(--line);position:relative}
+.feed .ft>img{width:100%;height:100%;object-fit:cover;display:block}
+.feed .ft.round{overflow:hidden}
 .feed .ft.round{border-radius:50%;display:flex;align-items:center;justify-content:center;font:500 16px var(--mono);color:var(--mute)}
+.feed .fp{color:var(--text);cursor:pointer}.feed .fp:hover{text-decoration:underline;text-underline-offset:3px}.feed .fav{position:absolute;right:-8px;bottom:-8px;width:24px;height:24px;font-size:11px}
 .feed .fw{font:400 12px var(--mono);color:var(--mute)}
 .feed .fn{font-size:15px;overflow-wrap:anywhere}
 .feed .fa{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
@@ -337,6 +339,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
   <div class="sheet" style="margin-top:22px">
     <aside class="side">
       <div class="cover" id="alCover" style="cursor:default"></div>
+      <button class="who" id="alBy" type="button"><span class="av" id="alAv"></span><span id="alByName"></span></button>
       <div>
         <div class="k" id="alAvgLabel">Moyenne</div>
         <div class="avg"><b id="alAvg">–</b><i>/10</i></div>
@@ -349,7 +352,6 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
     </aside>
     <section class="main-col">
       <div class="head" style="margin-bottom:2px"><div id="alName" style="font:500 28px/1.25 var(--sans);letter-spacing:-.01em;overflow-wrap:anywhere"></div><div id="alArtist" style="font:400 16px/1.4 var(--sans);color:var(--mute)"></div></div>
-      <div style="margin-top:8px"><button class="link" id="alUser"></button></div>
       <table class="tracks">
         <thead><tr><th>N°</th><th>Titre</th><th class="c">Note /10</th><th class="c">Top</th></tr></thead>
         <tbody id="alRows"></tbody>
@@ -406,6 +408,8 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
     <button class="btn main" id="pfSave">Enregistrer</button>
     <button class="btn" id="pfBack">Retour</button>
   </div>
+  <div class="k">Données</div>
+  <div class="actions" style="margin-top:6px"><button class="btn" id="pfExport">Exporter mes albums</button><button class="btn" id="pfImport">Importer des albums</button></div>
   <div id="pfMsg" class="k" role="status"></div>
 </section>
 
@@ -468,7 +472,7 @@ function localStore(){
 }
 
 /* ---------- profil (pseudo, photo, top 4, notes récentes) ---------- */
-var profile={pseudo:'',avatar:'',is_public:true,top:[],recent:[],top_at:0}, myFollowing=new Set(), sharedHash={}, sharedReady=false, albumBack=null, albumCtx=null, memberId='', memberFl={followers:[],following:[]}, netBack=null, draft=null, userEmail='', myId='', profileApi=null, profileReady=false, showTimer=null, searchSeq=0, searchTimer=null;
+var avCache={}, profile={pseudo:'',avatar:'',is_public:true,top:[],recent:[],top_at:0}, myFollowing=new Set(), sharedHash={}, sharedReady=false, albumBack=null, albumCtx=null, memberId='', memberFl={followers:[],following:[]}, netBack=null, draft=null, userEmail='', myId='', profileApi=null, profileReady=false, showTimer=null, searchSeq=0, searchTimer=null;
 function safeImg(x){ return (typeof x==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(x))?x:''; }
 function paintAvatar(elm,p){
   elm.textContent='';
@@ -659,9 +663,9 @@ function paintFollow(){
   $('#mFollowers').textContent=plural(memberFl.followers.length,'abonné','abonnés'); $('#mFollowing').textContent=plural(memberFl.following.length,'abonnement','abonnements');
 }
 function showMember(m,self){
-  paintAvatar($('#mAv'),{avatar:m.avatar,pseudo:m.pseudo});
+  avCache[m.user_id]=m.avatar||''; paintAvatar($('#mAv'),{avatar:m.avatar,pseudo:m.pseudo});
   $('#mName').textContent=m.pseudo||'(sans pseudo)';
-  $('#mNote').textContent=self?(m.is_public?'Ton profil, tel que les autres le voient':'Ton profil est masqué : toi seul peux le voir'):'';
+  $('#mNote').textContent=(self&&!m.is_public)?'Ton profil est masqué : toi seul peux le voir':'';
   var top=Array.isArray(m.top)?m.top.slice(0,4):[], box=$('#mTop'); box.textContent='';
   for(var i=0;i<4;i++) box.appendChild(tileEl(top[i]||null,i+1,m.user_id,m.pseudo));
   var rec=Array.isArray(m.recent)?m.recent.slice(0,6):[], ol=$('#mRecent'); ol.textContent='';
@@ -733,6 +737,8 @@ $('#feedGo').addEventListener('click',function(){ setView('profils'); });
 
 /* détail d'un album noté par quelqu'un */
 function openAlbum(uid,aid,snap,who){
+  var avs=uid===myId?profile.avatar:avCache[uid];
+  paintAvatar($('#alAv'),{avatar:avs||'',pseudo:who||'?'});
   albumBack=(view==='membre')?{v:'membre',id:uid}:{v:'accueil'};
   albumCtx={uid:uid,aid:aid,who:who||'',data:null};
   setView('album');
@@ -741,7 +747,7 @@ function openAlbum(uid,aid,snap,who){
   $('#alName').textContent=String((snap&&snap.name)||'(sans titre)'); $('#alArtist').textContent=String((snap&&snap.artist)||'');
   $('#alAvg').textContent=fmt(snap&&snap.avg!=null?Number(snap.avg):null,2); $('#alAvgInfo').textContent='';
   $('#alAvgLabel').textContent=uid===myId?'Ta moyenne':'Moyenne de '+(who||'ce membre');
-  $('#alUser').textContent=uid===myId?'':'Noté par '+(who||'ce membre'); $('#alUser').hidden=uid===myId;
+  $('#alByName').textContent=uid===myId?(profile.pseudo||'Moi'):(who||'ce membre');
   $('#alRows').textContent=''; $('#alTop').textContent=''; $('#alClone').hidden=true; $('#alMsg').textContent='Chargement…';
   profileApi.sharedAlbum(uid,aid).then(function(d){
     if(!albumCtx||albumCtx.aid!==aid||albumCtx.uid!==uid) return;
@@ -787,7 +793,7 @@ $('#alClone').addEventListener('click',function(){
   if(albumCtx.uid===myId){ if(albums.has(albumCtx.aid)){ currentId=albumCtx.aid; rememberLast(); setView('fiche'); } return; }
   cloneAlbum(albumCtx.data);
 });
-$('#alUser').addEventListener('click',function(){ if(albumCtx) openMember(albumCtx.uid); });
+$('#alBy').addEventListener('click',function(){ if(albumCtx) openMember(albumCtx.uid); });
 $('#alBack').addEventListener('click',function(){ if(albumBack&&albumBack.v==='membre') openMember(albumBack.id); else setView('accueil'); });
 
 /* accueil : activité des abonnements */
@@ -814,10 +820,16 @@ function renderAccueil(){
 function feedItem(e){
   var li=document.createElement('li'), b=document.createElement('button'); b.type='button';
   b.addEventListener('click',function(){ if(e.k==='note') openAlbum(e.u.user_id,e.x.id,e.x,e.u.pseudo); else openMember(e.u.user_id); });
+  avCache[e.u.user_id]=e.u.avatar||'';
   var left=el('div','ft'), mid=document.createElement('div'), right=el('div','fv');
-  var who=el('div','fw',String(e.u.pseudo||'?')+' · '+ago(e.t));
+  var who=el('div','fw'), wn=el('span','fp',String(e.u.pseudo||'?'));
+  wn.setAttribute('role','link'); wn.tabIndex=0;
+  function goU(ev){ ev.stopPropagation(); ev.preventDefault(); openMember(e.u.user_id); }
+  wn.addEventListener('click',goU); wn.addEventListener('keydown',function(ev){ if(ev.key==='Enter') goU(ev); });
+  who.appendChild(wn); who.appendChild(document.createTextNode(' · '+ago(e.t)));
   if(e.k==='note'){
     var src=safeImg(e.x.cover); if(src){ var im=new Image(); im.alt=''; im.src=src; left.appendChild(im); }
+    var fa=el('span','av'); paintAvatar(fa,{avatar:e.u.avatar,pseudo:e.u.pseudo}); fa.className='av fav'; left.appendChild(fa);
     mid.appendChild(who); mid.appendChild(el('div','fn','a noté '+String(e.x.name||'(sans titre)')));
     if(e.x.artist) mid.appendChild(el('div','fa',String(e.x.artist)));
     right.textContent=e.x.avg==null?'':fmt(Number(e.x.avg),2);
@@ -1163,6 +1175,8 @@ $('#btnExport').addEventListener('click',function(){
   setStatus(albums.size+' album'+(albums.size>1?'s':'')+' exporté'+(albums.size>1?'s':''));
 });
 $('#btnImport').addEventListener('click',function(){ $('#importFile').click(); });
+$('#pfExport').addEventListener('click',function(){ $('#btnExport').click(); });
+$('#pfImport').addEventListener('click',function(){ $('#importFile').click(); });
 $('#importFile').addEventListener('change',function(e){
   var f=e.target.files[0]; e.target.value=''; if(!f) return;
   var rd=new FileReader();
@@ -1226,7 +1240,7 @@ function showLogin(){
 }
 function startCloud(sb,session){
   $('#viewLogin').hidden=true; document.querySelector('.tabs').hidden=false;
-  $('#btnLogout').hidden=false; setStatus('Chargement…');
+  $('#btnLogout').hidden=false; $('#btnExport').hidden=true; $('#btnImport').hidden=true; setStatus('Chargement…');
   userEmail=session.user.email||''; myId=session.user.id; profileApi=profileStore(sb,myId);
   $('#btnProfile').hidden=false; $('#tabProfils').hidden=false; $('#tabAccueil').hidden=false; paintWho();
   profileApi.following(myId).then(function(ids){ myFollowing=new Set(ids); }).catch(function(){});
