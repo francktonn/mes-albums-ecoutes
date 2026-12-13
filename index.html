@@ -1245,8 +1245,8 @@ function renderHistory(){
       c.appendChild(el('span','cal-v',fmt(x.s.avg,1)));
       if(list.length>1) c.appendChild(el('span','cal-n','+'+(list.length-1)));
       c.addEventListener('click',function(){
-        if(list.length===1){ theirList.pick(list[0].x); return; }
         histDay=(histDay===d)?null:d; renderHistory();
+        var dt=document.getElementById('histDetail'); if(dt) dt.scrollIntoView({behavior:'smooth',block:'nearest'});
       });
     }
     c.appendChild(el('span','cal-num',String(d)));
@@ -1257,7 +1257,7 @@ function renderHistory(){
   if(histDay){
     var dl=byDay[histY+'-'+histM+'-'+histDay]||[];
     if(dl.length){
-      var h=el('div','sec',new Date(histY,histM,histDay).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})); h.style.marginTop='26px'; box.appendChild(h);
+      var h=el('div','sec',new Date(histY,histM,histDay).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' · '+plural(dl.length,'album noté','albums notés')); h.style.marginTop='26px'; h.id='histDetail'; h.style.scrollMarginTop='12px'; box.appendChild(h);
       var ul=el('ul','recent');
       dl.forEach(function(it){
         var x=it.x, li=document.createElement('li'), b=document.createElement('button'), th=el('div','rt'), mid=document.createElement('div'); b.type='button';
