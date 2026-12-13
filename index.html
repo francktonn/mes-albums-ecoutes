@@ -138,7 +138,7 @@ button.tile:hover .tn{text-decoration:underline;text-underline-offset:3px}
   <nav class="tabs" aria-label="Vue">
     <button class="tab" id="tabAccueil" aria-pressed="false" hidden>Accueil</button>
     <button class="tab" id="tabAjout" aria-pressed="false">Ajouter un album</button>
-    <button class="tab" id="tabListe" aria-pressed="true">Mes albums</button>
+    <button class="tab" id="tabListe" aria-pressed="true">Mes albums<span class="tabn" id="tabListeN"></span></button>
     <button class="tab" id="tabProfils" aria-pressed="false" hidden>Profils</button>
   </nav>
   <span class="tools"><button class="who" id="btnProfile" hidden aria-label="Mon profil"><span class="av" id="avSmall"></span><span id="whoName"></span></button><button class="link" id="btnExport">Exporter</button><button class="link" id="btnImport">Importer</button><button class="link" id="btnLogout" hidden>Déconnexion</button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
@@ -374,7 +374,13 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .list .m{font:500 15px var(--mono);text-align:right;padding-right:0}
 .list .p{font:400 13px var(--mono);color:var(--mute)}
 .list th.r{text-align:right;padding-right:0}
+.tabn{margin-left:6px;font:400 11px var(--mono);color:var(--mute)}
+.tabn:empty{display:none}
+.tab[aria-pressed="true"] .tabn{color:var(--text)}
+.flt .srch{width:220px;padding:6px 2px;font-size:14px}
 @media (max-width:640px){
+  .flt label.fq{flex:1 1 100%}
+  .flt .srch{width:100%;max-width:none;font-size:16px}
   .flt{gap:12px 14px}
   .flt select{max-width:100%}
   .list,.list tbody{display:block}
@@ -403,6 +409,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 </style>
 <section id="viewListe" hidden>
   <div class="flt">
+    <label class="fq"><span class="k">Recherche</span><input class="srch" type="search" data-f="q" placeholder="Titre ou artiste" aria-label="Rechercher un album" autocomplete="off" spellcheck="false"></label>
     <label><span class="k">Artiste</span><select data-f="artist"></select></label>
     <label><span class="k">Note</span><select data-f="note"><option value="">Toutes</option><option value="8-10">10 – 8</option><option value="6-8">8 – 6</option><option value="4-6">6 – 4</option><option value="2-4">4 – 2</option><option value="0-2">2 – 0</option></select></label>
     <label><span class="k">Noté</span><select data-f="date"><option value="">Toutes les dates</option><option value="1">Aujourd'hui</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="365">12 derniers mois</option></select></label>
@@ -435,7 +442,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 #pfMsg{margin-top:14px;min-height:1.4em}
 </style>
 <section id="viewAccueil" hidden style="padding-top:28px">
-  <div class="mh" style="margin-bottom:6px"><span class="av" id="hAv"></span><div><h2 id="hName"></h2><div class="cnt"><button class="link" id="hFollowers"></button> · <button class="link" id="hFollowing"></button></div></div></div>
+  <div class="mh" style="margin-bottom:6px"><span class="av" id="hAv"></span><div><h2 id="hName"></h2><div class="cnt"><span id="hAlbumCount"></span><button class="link" id="hFollowers"></button> · <button class="link" id="hFollowing"></button></div></div></div>
   <div class="sec" style="margin-top:32px">Activité de tes abonnements</div>
   <ul class="feed" id="feed"></ul>
   <p class="hint" id="feedMsg" role="status"></p>
@@ -485,12 +492,12 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 
 <section id="viewMembre" hidden style="padding-top:28px">
   <button class="link" id="mBack">← Profils</button>
-  <div class="mh"><span class="av" id="mAv"></span><div><h2 id="mName"></h2><div class="k" id="mNote"></div><div class="cnt"><button class="link" id="mFollowers"></button> · <button class="link" id="mFollowing"></button></div></div></div>
+  <div class="mh"><span class="av" id="mAv"></span><div><h2 id="mName"></h2><div class="k" id="mNote"></div><div class="cnt"><span id="mAlbumCount"></span><button class="link" id="mFollowers"></button> · <button class="link" id="mFollowing"></button></div></div></div>
   <div style="margin:-18px 0 30px"><button class="btn main" id="mFollow" hidden>Suivre</button>
     <button class="btn" id="mSettings" hidden>Paramètres</button></div>
   <nav class="tabs" aria-label="Contenu du profil" style="margin-bottom:26px">
     <button class="tab" id="mTabProfil" aria-pressed="true">Profil</button>
-    <button class="tab" id="mTabAlbums" aria-pressed="false">Albums</button>
+    <button class="tab" id="mTabAlbums" aria-pressed="false">Albums<span class="tabn" id="mTabAlbumsN"></span></button>
     <button class="tab" id="mTabHisto" aria-pressed="false">Historique</button>
   </nav>
   <div id="mAlbums" hidden><div class="k" id="mAlbumsMsg" role="status"></div><div id="mList"></div><div id="mHisto" hidden></div></div>
@@ -706,6 +713,7 @@ function profileStore(sb,userId){
     saveShared:function(id,d,h){ return sb.from('shared_albums').upsert({user_id:userId,album_id:id,data:d,h:h,updated_at:new Date().toISOString()},{onConflict:'user_id,album_id'}).then(chk); },
     deleteShared:function(id){ return sb.from('shared_albums').delete().eq('user_id',userId).eq('album_id',id).then(chk); },
     sharedAlbum:function(uid,aid){ return sb.from('shared_albums').select('data').eq('user_id',uid).eq('album_id',aid).maybeSingle().then(chk).then(function(r){ return r.data?r.data.data:null; }); },
+    sharedCount:function(uid){ return sb.from('shared_albums').select('album_id',{count:'exact',head:true}).eq('user_id',uid).then(chk).then(function(r){ return r.count; }); },
     sharedList:function(uid){ return sb.from('shared_albums').select('album_id,name:data->>name,artist:data->>artist,thumb:data->>thumb,rated:data->rated,tracks:data->tracks').eq('user_id',uid).then(chk).then(function(r){
       var rows=r.data||[], miss=rows.filter(function(x){ return !x.thumb; }).map(function(x){ return x.album_id; });
       if(!miss.length) return rows;
@@ -817,13 +825,14 @@ function openMember(id,tab){
   memberName=''; showMemberTab('profil');
   setView('membre'); memberId=''; memberFl={followers:[],following:[]};
   $('#mName').textContent='Chargement…'; $('#mNote').textContent=''; $('#mTop').textContent=''; $('#mRecent').textContent=''; $('#mEmpty').hidden=true; $('#mFollow').hidden=true; $('#mSettings').hidden=true;
-  $('#mFollowers').textContent=''; $('#mFollowing').textContent=''; paintAvatar($('#mAv'),{avatar:'',pseudo:'?'});
-  Promise.all([profileApi.get(id),profileApi.followers(id).catch(function(){ return []; }),profileApi.following(id).catch(function(){ return []; })]).then(function(r){
+  $('#mFollowers').textContent=''; $('#mFollowing').textContent=''; setMemberCount(null); paintAvatar($('#mAv'),{avatar:'',pseudo:'?'});
+  Promise.all([profileApi.get(id),profileApi.followers(id).catch(function(){ return []; }),profileApi.following(id).catch(function(){ return []; }),(id===myId?Promise.resolve(null):profileApi.sharedCount(id).catch(function(){ return null; }))]).then(function(r){
     var m=r[0];
     if(!m&&id===myId) m={user_id:myId,pseudo:profile.pseudo,avatar:profile.avatar,is_public:profile.is_public,top:profile.top,recent:profile.recent};
     if(!m){ $('#mName').textContent='Profil introuvable'; $('#mNote').textContent='Il n\'existe pas ou n\'est pas visible.'; return; }
     if(id!==memberReq) return;
     memberFl={followers:r[1],following:r[2]};
+    setMemberCount(id===myId?ratedCount():(typeof r[3]==='number'?r[3]:null));
     memberName=m.pseudo||'';
     showMember(m,id===myId);
     showMemberTab(tab||'profil');
@@ -932,7 +941,7 @@ $('#alBack').addEventListener('click',function(){ if(albumBack&&albumBack.v==='m
 
 /* accueil : activité des abonnements */
 function renderAccueil(){
-  paintAvatar($('#hAv'),profile); $('#hName').textContent=profile.pseudo||userEmail.split('@')[0];
+  paintAvatar($('#hAv'),profile); $('#hName').textContent=profile.pseudo||userEmail.split('@')[0]; $('#hAlbumCount').textContent=loaded?plural(ratedCount(),'album','albums')+' · ':'';
   var ul=$('#feed'), msg=$('#feedMsg'), go=$('#feedGo'); ul.textContent=''; go.hidden=true; msg.textContent='Chargement…';
   Promise.all([profileApi.followers(myId),profileApi.following(myId)]).then(function(r){
     myFollowing=new Set(r[1]);
@@ -1138,16 +1147,18 @@ function renderList(L){
   if(flt.artist&&!names[flt.artist.toLowerCase()]) flt.artist='';
   var fa=$f('artist'); fa.textContent=''; var o0=document.createElement('option'); o0.value=''; o0.textContent='Tous les artistes'; fa.appendChild(o0);
   list.forEach(function(n){ var o=document.createElement('option'); o.value=n; o.textContent=n; fa.appendChild(o); });
-  fa.value=flt.artist; $f('note').value=flt.note; $f('date').value=flt.date;
+  fa.value=flt.artist; $f('note').value=flt.note; $f('date').value=flt.date; var fq=$f('q'); if(fq&&fq.value!==(flt.q||'')) fq.value=flt.q||'';
+  var qs=norm(flt.q||'').split(' ').filter(Boolean), ql=String(flt.q||'').trim().toLowerCase();
   var now=Date.now(), nr=flt.note?flt.note.split('-').map(Number):null, since=flt.date?now-Number(flt.date)*86400000:0;
   if(flt.date==='1'){ var d0=new Date(); d0.setHours(0,0,0,0); since=d0.getTime(); }
   all.forEach(function(x){
     if(flt.artist&&String(x.a.artist||'').trim().toLowerCase()!==flt.artist.toLowerCase()) return;
+    if(ql){ var raw=(x.a.name+' '+x.a.artist).toLowerCase(), hay=' '+norm(x.a.name+' '+x.a.artist); if(raw.indexOf(ql)<0&&!(qs.length&&qs.every(function(w){ return hay.indexOf(w)>=0; }))) return; }
     if(nr){ var v=x.s.avg; if(v==null) return; var lo=nr[0], hi=nr[1]; if(!(v>=lo&&(hi===10?v<=10:v<hi))) return; }
     if(since){ var t=x.a.rated||x.a.created||0; if(!x.s.rated||t<since) return; }
     arr.push(x);
   });
-  var on=!!(flt.artist||flt.note||flt.date); $f('reset').hidden=!on;
+  var on=!!(flt.artist||flt.note||flt.date||flt.q); $f('reset').hidden=!on;
   $f('count').textContent=on?(arr.length+' sur '+all.length+' album'+(all.length>1?'s':'')):'';
   var k=sort.key, d=sort.dir;
   arr.sort(function(x,y){
@@ -1201,10 +1212,11 @@ function renderList(L){
 }
 function newList(root,o){
   var L={root:root,items:o.items,pick:o.pick,ready:o.ready,none:o.none};
-  L.reset=function(){ L.flt={artist:'',note:'',date:''}; L.sort={key:'avg',dir:-1}; L.open=new Set(); };
+  L.reset=function(){ L.flt={artist:'',note:'',date:'',q:''}; L.sort={key:'avg',dir:-1}; L.open=new Set(); };
   L.reset();
   ['artist','note','date'].forEach(function(k){ root.querySelector('[data-f="'+k+'"]').addEventListener('change',function(e){ L.flt[k]=e.target.value; renderList(L); }); });
-  root.querySelector('[data-f="reset"]').addEventListener('click',function(){ L.flt={artist:'',note:'',date:''}; renderList(L); });
+  var qi=root.querySelector('[data-f="q"]'); if(qi) qi.addEventListener('input',function(e){ L.flt.q=e.target.value; renderList(L); });
+  root.querySelector('[data-f="reset"]').addEventListener('click',function(){ L.flt={artist:'',note:'',date:'',q:''}; renderList(L); });
   root.querySelectorAll('[data-sort]').forEach(function(b){
     b.addEventListener('click',function(){
       var k=b.dataset.sort;
@@ -1334,7 +1346,7 @@ function showMemberTab(tab){
   msg.textContent=memberRows?'':'Chargement…'; draw(!!memberRows);
   profileApi.sharedList(uid).then(function(rows){
     if(seq!==memberSeq||uid!==memberReq) return;
-    memberRows=rows.map(sharedItem).filter(function(x){ return x.s.rated; });
+    memberRows=rows.map(sharedItem).filter(function(x){ return x.s.rated; }); setMemberCount(memberRows.length);
     msg.textContent=''; draw(true);
   }).catch(function(){ if(seq===memberSeq&&!memberRows) msg.textContent='Albums indisponibles pour l\'instant.'; });
 }
@@ -1344,8 +1356,12 @@ $('#mTabHisto').addEventListener('click',function(){ showMemberTab('historique')
 function resetFiche(){ $('#delConfirm').hidden=true; $('#finder').hidden=true; $('#finderConfirm').hidden=true; pending=null; }
 function openFiche(id){ if(id===addingId) addingId=null; currentId=id; ficheMode='view'; rememberLast(); resetFiche(); setView('fiche'); window.scrollTo(0,0); }
 function openAdd(id){ addingId=id; setView('ajout'); window.scrollTo(0,0); }
-function renderAll(){ renderSelect(); renderFiche(); if(view==='liste') renderListe(); }
+function ratedCount(){ var n=0; albums.forEach(function(a){ if(stats(a).rated) n++; }); return n; }
+function updateCounts(){ var n=albums.size; $('#tabListeN').textContent=(loaded&&n)?String(n):''; }
+function setMemberCount(n){ $('#mAlbumCount').textContent=n==null?'':plural(n,'album','albums')+' · '; $('#mTabAlbumsN').textContent=n==null?'':String(n); }
+function renderAll(){ updateCounts(); renderSelect(); renderFiche(); if(view==='liste') renderListe(); }
 function setView(v){
+  updateCounts();
   /* un ajout commencé reste dans « Ajouter un album » tant qu'on n'a pas cliqué sur « Terminer » */
   if(v==='ajout'&&addingId&&albums.has(addingId)){
     if(currentId!==addingId||ficheMode!=='add') resetFiche();
@@ -1379,6 +1395,7 @@ function onDocs(list,fromCache){
     var s=sortedAlbums();
     currentId=(last&&albums.has(last))?last:(s.length?s[0].id:null);
   }
+  updateCounts();
   var same=before===JSON.stringify(cur()||null);
   var typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#sheet');
   if(same&&typing){ renderSelect(); if(view==='liste') renderListe(); }
@@ -1653,7 +1670,7 @@ $('#tabAccueil').addEventListener('click',function(){ setView('accueil'); });
 setView('liste');
 function showLogin(){
   $('#viewFiche').hidden=true; $('#viewListe').hidden=true; $('#viewLogin').hidden=false;
-  document.querySelector('.tabs').hidden=true; setStatus('Non connecté');
+  document.querySelector('.tabs').hidden=true; $('#btnExport').hidden=true; $('#btnImport').hidden=true; setStatus('Non connecté');
 }
 function startCloud(sb,session){
   $('#viewLogin').hidden=true; document.querySelector('.tabs').hidden=false;
