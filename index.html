@@ -1243,7 +1243,7 @@ function renderHistory(){
   var first=(new Date(histY,histM,1).getDay()+6)%7, days=new Date(histY,histM+1,0).getDate();
   for(var i=0;i<first;i++) grid.appendChild(el('div','cal-pad'));
   for(let d=1;d<=days;d++){
-    var list=byDay[histY+'-'+histM+'-'+d]||[], isToday=now.getFullYear()===histY&&now.getMonth()===histM&&now.getDate()===d;
+    let list=byDay[histY+'-'+histM+'-'+d]||[]; var isToday=now.getFullYear()===histY&&now.getMonth()===histM&&now.getDate()===d;
     var c=document.createElement(list.length?'button':'div'); c.className='cal-d'+(list.length?' has':'')+(isToday?' today':'');
     if(list.length){
       c.type='button'; var x=list[0].x, cover=x.a.cover?x.a.cover:'';
