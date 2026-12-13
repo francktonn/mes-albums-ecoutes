@@ -374,6 +374,32 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .list .m{font:500 15px var(--mono);text-align:right;padding-right:0}
 .list .p{font:400 13px var(--mono);color:var(--mute)}
 .list th.r{text-align:right;padding-right:0}
+@media (max-width:640px){
+  .flt{gap:12px 14px}
+  .flt select{max-width:100%}
+  .list,.list tbody{display:block}
+  .list thead{display:block;margin-bottom:4px}
+  .list thead tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;border-bottom:1px solid var(--text);padding-bottom:8px}
+  .list thead tr::before{content:"Trier :";font:400 12px var(--mono);color:var(--mute)}
+  .list th{display:block;padding:0;border:0}
+  .list th:empty{display:none}
+  .list th.r{text-align:left}
+  .list tbody tr:not(.sub){display:grid;grid-template-columns:24px 48px minmax(0,1fr) auto;grid-template-areas:"ar th nm m" "ar th art m";column-gap:10px;row-gap:0;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  .list tbody tr.open{border-bottom-color:transparent}
+  .list tbody tr:not(.sub)>td{display:block;padding:0;border:0}
+  .list tbody tr:not(.sub)>td:nth-child(1){grid-area:ar}
+  .list tbody tr:not(.sub)>td:nth-child(2){grid-area:th;width:auto}
+  .list tbody tr:not(.sub)>td:nth-child(3){grid-area:nm;min-width:0}
+  .list tbody tr:not(.sub)>td:nth-child(4){grid-area:art;min-width:0;font-size:13px;overflow-wrap:anywhere}
+  .list tbody tr:not(.sub)>td:nth-child(5){display:none}
+  .list tbody tr:not(.sub)>td:nth-child(6){grid-area:m;font-size:17px}
+  .list .th div{width:48px;height:48px}
+  .list .nm{font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+  .list tbody tr.sub{display:block;border-bottom:1px solid var(--line)}
+  .list tbody tr.sub>td{display:block;padding:0 0 10px;border:0}
+  .tl{padding:2px 0 4px 34px}
+  .tl li{grid-template-columns:22px minmax(0,1fr) 3.6em 3.6em;gap:8px}
+}
 </style>
 <section id="viewListe" hidden>
   <div class="flt">
