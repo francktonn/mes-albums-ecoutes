@@ -124,6 +124,39 @@ button.tile:hover .tn{text-decoration:underline;text-underline-offset:3px}
 .cal-v{position:absolute;left:0;bottom:0;background:rgba(18,18,17,.78);color:var(--text);font:500 11px var(--mono);padding:1px 6px;border-radius:0 3px 0 0}
 .cal-n{position:absolute;right:4px;top:4px;background:var(--bg);color:var(--accent);font:500 10px var(--mono);padding:1px 6px;border-radius:9px}
 .cal-t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px 6px 18px;text-align:center;font-size:11px;line-height:1.2;color:var(--mute);overflow:hidden}
+.tabs{flex-wrap:wrap;row-gap:6px}
+.tabn.alert{color:var(--accent)}
+.feed li.unread .fw::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:middle}
+.cmp-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:620px;margin:4px 0 8px}
+.cmp-sum b{display:block;font:500 34px/1 var(--mono);letter-spacing:-.02em}
+.cmp-sum .k{margin-top:6px}
+.cmp-note{max-width:620px;margin:0 0 34px;font-size:13px;color:var(--mute)}
+.cmp-hd,.cmp-list li button{display:grid;grid-template-columns:44px minmax(0,1fr) 4.4em 4.4em 4.2em;gap:10px;align-items:center}
+.cmp-hd{max-width:620px;font:400 12px var(--mono);color:var(--mute);padding:0 0 6px;border-bottom:1px solid var(--text)}
+.cmp-hd span{text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmp-hd span:nth-child(2){text-align:left}
+.cmp-hd.t3,.cmp-tl li{display:grid;grid-template-columns:minmax(0,1fr) 3.8em 3.8em;gap:10px;align-items:center}
+.cmp-hd.t3 span:nth-child(2){text-align:right}
+.cmp-hd.t3 span:nth-child(1){text-align:left}
+.cmp-list,.cmp-tl{list-style:none;margin:0 0 38px;padding:0;max-width:620px}
+.cmp-list li,.cmp-tl li{border-bottom:1px solid var(--line)}
+.cmp-tl li{padding:8px 0}
+.cmp-list li button{width:100%;text-align:left;background:none;border:0;padding:8px 0;color:inherit}
+.cmp-list li button:hover .rn{text-decoration:underline;text-underline-offset:3px}
+.cmp-list .rt{width:44px;height:44px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.cmp-list .rt img{width:100%;height:100%;object-fit:cover;display:block}
+.cmp-list .rn,.cmp-tl .rn{font-size:15px;overflow-wrap:anywhere}
+.cmp-list .ra,.cmp-tl .ra{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.cmp-list .cv,.cmp-tl .cv{font:500 14px var(--mono);text-align:right}
+.cmp-list .cd{font:400 13px var(--mono);text-align:right;color:var(--mute)}
+.cmp-list .cd.big{color:var(--accent)}
+@media (max-width:640px){
+  .tabs{gap:6px 16px}
+  .cmp-sum{gap:10px}.cmp-sum b{font-size:26px}
+  .cmp-hd,.cmp-list li button{grid-template-columns:40px minmax(0,1fr) 3.3em 3.3em 3.3em;gap:8px}
+  .cmp-list .rt{width:40px;height:40px}
+  .cmp-hd.t3,.cmp-tl li{grid-template-columns:minmax(0,1fr) 3.3em 3.3em}
+}
 .dm-ov{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.68);display:flex;align-items:center;justify-content:center;padding:20px}
 .dm{background:var(--bg);border:1px solid var(--line);border-radius:4px;width:100%;max-width:520px;max-height:min(80vh,640px);overflow:auto;padding:20px 22px 12px}
 .dm-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
@@ -140,6 +173,7 @@ button.tile:hover .tn{text-decoration:underline;text-underline-offset:3px}
     <button class="tab" id="tabAjout" aria-pressed="false">Ajouter un album</button>
     <button class="tab" id="tabListe" aria-pressed="true">Mes albums<span class="tabn" id="tabListeN"></span></button>
     <button class="tab" id="tabProfils" aria-pressed="false" hidden>Profils</button>
+    <button class="tab" id="tabNotifs" aria-pressed="false" hidden>Notifications<span class="tabn" id="tabNotifsN"></span></button>
   </nav>
   <span class="tools"><button class="who" id="btnProfile" hidden aria-label="Mon profil"><span class="av" id="avSmall"></span><span id="whoName"></span></button><button class="link" id="btnExport">Exporter</button><button class="link" id="btnImport">Importer</button><button class="link" id="btnLogout" hidden>Déconnexion</button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
   <span id="status" role="status" aria-live="polite">Chargement…</span>
@@ -490,17 +524,26 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
   <ul class="plist" id="profilsList"></ul>
 </section>
 
+<section id="viewNotifs" hidden style="padding-top:28px">
+  <h2 style="margin:0 0 6px;font:500 20px/1.3 var(--sans)">Notifications</h2>
+  <p class="hint" style="margin:0 0 18px;max-width:560px">Nouveaux abonnés, et abonnements qui notent un album que tu as aussi noté. Mises à jour quand l'appli est ouverte.</p>
+  <ul class="feed" id="nList"></ul>
+  <p class="hint" id="nMsg" role="status"></p>
+</section>
+
 <section id="viewMembre" hidden style="padding-top:28px">
   <button class="link" id="mBack">← Profils</button>
   <div class="mh"><span class="av" id="mAv"></span><div><h2 id="mName"></h2><div class="k" id="mNote"></div><div class="cnt"><span id="mAlbumCount"></span><button class="link" id="mFollowers"></button> · <button class="link" id="mFollowing"></button></div></div></div>
   <div style="margin:-18px 0 30px"><button class="btn main" id="mFollow" hidden>Suivre</button>
-    <button class="btn" id="mSettings" hidden>Paramètres</button></div>
+    <button class="btn" id="mSettings" hidden>Paramètres</button>
+    <button class="btn" id="mCompare" hidden>Comparer nos goûts</button></div>
   <nav class="tabs" aria-label="Contenu du profil" style="margin-bottom:26px">
     <button class="tab" id="mTabProfil" aria-pressed="true">Profil</button>
     <button class="tab" id="mTabAlbums" aria-pressed="false">Albums<span class="tabn" id="mTabAlbumsN"></span></button>
     <button class="tab" id="mTabHisto" aria-pressed="false">Historique</button>
+    <button class="tab" id="mTabComp" aria-pressed="false" hidden>Comparer</button>
   </nav>
-  <div id="mAlbums" hidden><div class="k" id="mAlbumsMsg" role="status"></div><div id="mList"></div><div id="mHisto" hidden></div></div>
+  <div id="mAlbums" hidden><div class="k" id="mAlbumsMsg" role="status"></div><div id="mList"></div><div id="mHisto" hidden></div><div id="mComp" hidden></div></div>
   <div id="mOverview">
   <div class="sec">Top 4</div>
   <div class="top4" id="mTop"></div>
@@ -796,7 +839,7 @@ function tileEl(x,rank,uid,who){
 function plural(n,one,many){ return n+' '+(n>1?many:one); }
 function paintFollow(){
   var b=$('#mFollow'), self=memberId===myId;
-  b.hidden=self||!memberId; $('#mSettings').hidden=!self; b.textContent=myFollowing.has(memberId)?'Ne plus suivre':'Suivre'; b.className=myFollowing.has(memberId)?'btn':'btn main';
+  b.hidden=self||!memberId; $('#mSettings').hidden=!self; $('#mCompare').hidden=self||!memberId; $('#mTabComp').hidden=self||!memberId; b.textContent=myFollowing.has(memberId)?'Ne plus suivre':'Suivre'; b.className=myFollowing.has(memberId)?'btn':'btn main';
   $('#mFollowers').textContent=plural(memberFl.followers.length,'abonné','abonnés'); $('#mFollowing').textContent=plural(memberFl.following.length,'abonnement','abonnements');
 }
 function showMember(m,self){
@@ -824,7 +867,7 @@ function openMember(id,tab){
   if(id!==memberReq){ memberReq=id; memberRows=null; theirList.reset(); }
   memberName=''; showMemberTab('profil');
   setView('membre'); memberId=''; memberFl={followers:[],following:[]};
-  $('#mName').textContent='Chargement…'; $('#mNote').textContent=''; $('#mTop').textContent=''; $('#mRecent').textContent=''; $('#mEmpty').hidden=true; $('#mFollow').hidden=true; $('#mSettings').hidden=true;
+  $('#mName').textContent='Chargement…'; $('#mNote').textContent=''; $('#mTop').textContent=''; $('#mRecent').textContent=''; $('#mEmpty').hidden=true; $('#mFollow').hidden=true; $('#mSettings').hidden=true; $('#mCompare').hidden=true; $('#mTabComp').hidden=true;
   $('#mFollowers').textContent=''; $('#mFollowing').textContent=''; setMemberCount(null); paintAvatar($('#mAv'),{avatar:'',pseudo:'?'});
   Promise.all([profileApi.get(id),profileApi.followers(id).catch(function(){ return []; }),profileApi.following(id).catch(function(){ return []; }),(id===myId?Promise.resolve(null):profileApi.sharedCount(id).catch(function(){ return null; }))]).then(function(r){
     var m=r[0];
@@ -882,7 +925,7 @@ $('#feedGo').addEventListener('click',function(){ setView('profils'); });
 function openAlbum(uid,aid,snap,who){
   var avs=uid===myId?profile.avatar:avCache[uid];
   paintAvatar($('#alAv'),{avatar:avs||'',pseudo:who||'?'});
-  albumBack=(view==='membre')?{v:'membre',id:uid,tab:memberTab}:{v:'accueil'};
+  albumBack=(view==='membre')?{v:'membre',id:uid,tab:memberTab}:{v:(view==='notifs'?'notifs':'accueil')};
   albumCtx={uid:uid,aid:aid,who:who||'',data:null};
   setView('album');
   var cover=$('#alCover'); cover.textContent='';
@@ -937,7 +980,7 @@ $('#alClone').addEventListener('click',function(){
   cloneAlbum(albumCtx.data);
 });
 $('#alBy').addEventListener('click',function(){ if(albumCtx) openMember(albumCtx.uid); });
-$('#alBack').addEventListener('click',function(){ if(albumBack&&albumBack.v==='membre') openMember(albumBack.id,albumBack.tab); else setView('accueil'); });
+$('#alBack').addEventListener('click',function(){ if(albumBack&&albumBack.v==='membre') openMember(albumBack.id,albumBack.tab); else setView(albumBack&&albumBack.v==='notifs'?'notifs':'accueil'); });
 
 /* accueil : activité des abonnements */
 function renderAccueil(){
@@ -983,6 +1026,139 @@ function feedItem(e){
     mid.appendChild(mi);
   }
   b.appendChild(left); b.appendChild(mid); b.appendChild(right); li.appendChild(b); return li;
+}
+
+/* ---------- comparaison avec un autre membre ---------- */
+function akey(a){ var n=String(a.name||''), r=String(a.artist||''); return (norm(n)||n.toLowerCase())+'|'+(norm(r)||r.toLowerCase()); }
+function signed(d){ return Math.abs(d)<0.005?'=':((d>0?'+':'−')+fmt(Math.abs(d),2)); }
+function cmpHead(cls,labels){ var h=el('div','cmp-hd'+(cls?' '+cls:'')); labels.forEach(function(l){ h.appendChild(el('span',null,l)); }); return h; }
+function trackRows(rows){
+  var ul=el('ul','cmp-tl');
+  rows.forEach(function(r){
+    var li=document.createElement('li'), mid=document.createElement('div');
+    mid.appendChild(el('div','rn',r.t)); mid.appendChild(el('div','ra',r.album));
+    li.appendChild(mid); li.appendChild(el('div','cv',fmt(r.a,r.a%1?2:0))); li.appendChild(el('div','cv',fmt(r.b,r.b%1?2:0)));
+    ul.appendChild(li);
+  });
+  return ul;
+}
+function renderCompare(){
+  var box=$('#mComp'); box.textContent='';
+  var who=memberName||'ce membre';
+  if(!loaded){ box.appendChild(el('p','hint','Chargement de tes albums…')); return; }
+  var tmap={}, common=[];
+  (memberRows||[]).forEach(function(x){ tmap[akey(x.a)]=x; });
+  myList.items().forEach(function(m){
+    if(!m.s.rated||m.s.avg==null) return;
+    var t=tmap[akey(m.a)]; if(t&&t.s.avg!=null) common.push({m:m,t:t,d:t.s.avg-m.s.avg});
+  });
+  if(!common.length){
+    box.appendChild(el('p','hint','Vous n\'avez aucun album noté en commun pour l\'instant. Note un album que '+who+' a déjà noté pour voir la comparaison.'));
+    return;
+  }
+  var mad=common.reduce(function(s,c){ return s+Math.abs(c.d); },0)/common.length, aff=Math.max(0,Math.round(100-mad*10));
+  var sum=el('div','cmp-sum');
+  [[String(common.length),'album'+(common.length>1?'s':'')+' en commun'],[fmt(mad,2),'écart moyen /10'],[aff+' %','affinité']].forEach(function(x){
+    var d=document.createElement('div'); d.appendChild(el('b',null,x[0])); d.appendChild(el('div','k',x[1])); sum.appendChild(d);
+  });
+  box.appendChild(sum);
+  box.appendChild(el('p','cmp-note','Affinité : 100 % moins 10 points par point d\'écart moyen entre vos moyennes. Écart : sa moyenne moins la tienne.'));
+  /* albums en commun, plus gros écarts d'abord */
+  common.sort(function(a,b){ return Math.abs(b.d)-Math.abs(a.d)||a.m.a.name.localeCompare(b.m.a.name,'fr'); });
+  box.appendChild(el('div','sec','Albums en commun'));
+  box.appendChild(cmpHead('',['','Album','Toi',who,'Écart']));
+  var ul=el('ul','cmp-list');
+  common.forEach(function(c){
+    var li=document.createElement('li'), b=document.createElement('button'), th=el('div','rt'), mid=document.createElement('div'); b.type='button';
+    var cover=c.m.a.cover||c.t.a.cover; if(cover){ var im=new Image(); im.alt=''; im.src=cover; th.appendChild(im); }
+    mid.appendChild(el('div','rn',c.m.a.name||'(sans titre)')); if(c.m.a.artist) mid.appendChild(el('div','ra',c.m.a.artist));
+    b.appendChild(th); b.appendChild(mid); b.appendChild(el('div','cv',fmt(c.m.s.avg,2))); b.appendChild(el('div','cv',fmt(c.t.s.avg,2)));
+    b.appendChild(el('div','cd'+(Math.abs(c.d)>=1.5?' big':''),signed(c.d)));
+    b.addEventListener('click',function(){ openAlbum(memberReq,c.t.id,{name:c.t.a.name,artist:c.t.a.artist,cover:c.t.a.cover,avg:c.t.s.avg},memberName); });
+    li.appendChild(b); ul.appendChild(li);
+  });
+  box.appendChild(ul);
+  /* titres communs */
+  var tr=[];
+  common.forEach(function(c){
+    var om=new Map(); c.t.a.tracks.forEach(function(t){ if(t.t&&t.n!=null) om.set(trackKey(t.t),t); });
+    c.m.a.tracks.forEach(function(t){ if(!t.t||t.n==null) return; var o=om.get(trackKey(t.t)); if(o) tr.push({t:t.t,album:c.m.a.name,a:t.n,b:o.n,d:o.n-t.n}); });
+  });
+  var both=tr.filter(function(r){ return r.a>=9&&r.b>=9; }).sort(function(x,y){ return Math.min(y.a,y.b)-Math.min(x.a,x.b)||(y.a+y.b)-(x.a+x.b); }).slice(0,8);
+  if(both.length){ box.appendChild(el('div','sec','Titres adorés par vous deux')); box.appendChild(cmpHead('t3',['Titre','Toi',who])); box.appendChild(trackRows(both)); }
+  var gap=tr.filter(function(r){ return Math.abs(r.d)>=1; }).sort(function(x,y){ return Math.abs(y.d)-Math.abs(x.d); }).slice(0,6);
+  if(gap.length){ box.appendChild(el('div','sec','Plus gros désaccords sur les titres')); box.appendChild(cmpHead('t3',['Titre','Toi',who])); box.appendChild(trackRows(gap)); }
+}
+
+/* ---------- notifications (calculées sur cet appareil, quand l'appli est ouverte) ---------- */
+var notif=null, notifBusy=false, notifTimer=null, viewSeen=0;
+function nKey(){ return 'journal-ecoute-notifs-'+myId; }
+function nLoad(){ try{ var r=JSON.parse(localStorage.getItem(nKey())||'null'); if(r&&Array.isArray(r.items)) return r; }catch(e){} return null; }
+function nSave(){ try{ localStorage.setItem(nKey(),JSON.stringify(notif)); }catch(e){} }
+function unreadCount(){ return notif?notif.items.filter(function(i){ return i.d>notif.seen; }).length:0; }
+function paintNotifBadge(){
+  var n=unreadCount(), b=$('#tabNotifsN'); b.textContent=n?String(n):''; b.className='tabn'+(n?' alert':'');
+  document.title=(n?'('+n+') ':'')+'Journal d\'écoute';
+}
+function checkNotifs(){
+  if(!profileApi||!loaded||!myId||notifBusy||!store||store.kind!=='cloud') return Promise.resolve();
+  if(!notif) notif=nLoad();
+  var now=Date.now(); if(!notif) notif={since:now,seen:now,followers:null,items:[]};
+  notifBusy=true;
+  return Promise.all([profileApi.followers(myId),profileApi.following(myId)]).then(function(r){
+    var fl=r[0], fg=r[1], prev=notif.followers?new Set(notif.followers):null;
+    var newF=prev?fl.filter(function(id){ return !prev.has(id); }):[];
+    myFollowing=new Set(fg);
+    return Promise.all([newF.length?profileApi.byIds(newF):Promise.resolve([]),fg.length?profileApi.feed(fg):Promise.resolve([])]).then(function(x){
+      var mine={}; albums.forEach(function(a){ if(stats(a).rated) mine[akey(a)]=1; });
+      var have={}; notif.items.forEach(function(i){ have[i.id]=1; });
+      var add=[], t0=Date.now();
+      x[0].forEach(function(u){ avCache[u.user_id]=u.avatar||''; add.push({id:'f:'+u.user_id+':'+t0,k:'follow',t:t0,d:t0,uid:u.user_id,who:u.pseudo}); });
+      x[1].forEach(function(u){
+        avCache[u.user_id]=u.avatar||'';
+        (Array.isArray(u.recent)?u.recent:[]).forEach(function(y){
+          var at=Number(y.at)||0; if(at<=notif.since) return;
+          var key=akey({name:y.name,artist:y.artist}); if(!mine[key]) return;
+          var id='n:'+u.user_id+':'+y.id+':'+at; if(have[id]) return;
+          add.push({id:id,k:'album',t:at,d:t0,uid:u.user_id,who:u.pseudo,aid:y.id,name:y.name,artist:y.artist,avg:y.avg,key:key});
+        });
+      });
+      notif.followers=fl;
+      if(add.length) notif.items=add.concat(notif.items).sort(function(a,b){ return b.t-a.t; }).slice(0,50);
+      nSave(); paintNotifBadge();
+    });
+  }).catch(function(){}).then(function(){ notifBusy=false; });
+}
+function notifItem(i,unread,mine){
+  var li=document.createElement('li'), b=document.createElement('button'); b.type='button'; if(unread) li.className='unread';
+  var left=el('div','ft round'), mid=document.createElement('div'), right=el('div','fv');
+  paintAvatar(left,{avatar:avCache[i.uid]||'',pseudo:i.who});
+  mid.appendChild(el('div','fw',String(i.who||'?')+' · '+ago(i.t)));
+  if(i.k==='follow'){
+    mid.appendChild(el('div','fn','te suit désormais'));
+    b.addEventListener('click',function(){ openMember(i.uid); });
+  } else {
+    mid.appendChild(el('div','fn','a noté '+String(i.name||'(sans titre)')));
+    var sub=[]; if(i.artist) sub.push(String(i.artist)); if(mine!=null) sub.push('ta moyenne '+fmt(mine,2));
+    if(sub.length) mid.appendChild(el('div','fa',sub.join(' · ')));
+    right.textContent=i.avg==null?'':fmt(Number(i.avg),2);
+    b.addEventListener('click',function(){ openAlbum(i.uid,i.aid,{name:i.name,artist:i.artist,cover:'',avg:i.avg},i.who); });
+  }
+  b.appendChild(left); b.appendChild(mid); b.appendChild(right); li.appendChild(b); return li;
+}
+function drawNotifs(){
+  var ul=$('#nList'), msg=$('#nMsg'); ul.textContent='';
+  var items=notif?notif.items:[];
+  msg.textContent=items.length?'':'Rien pour l\'instant. Tu seras prévenu ici quand quelqu\'un te suit ou note un album que tu as aussi noté.';
+  var mineBy={}; albums.forEach(function(a){ var st=stats(a); if(st.rated) mineBy[akey(a)]=st.avg; });
+  items.forEach(function(i){ ul.appendChild(notifItem(i,i.d>viewSeen,mineBy[i.key])); });
+  if(notif&&view==='notifs'){ notif.seen=Date.now(); nSave(); paintNotifBadge(); }
+}
+function renderNotifs(){
+  if(!notif) notif=nLoad();
+  viewSeen=notif?notif.seen:Date.now();
+  drawNotifs();
+  checkNotifs().then(function(){ if(view==='notifs') drawNotifs(); });
 }
 
 function cloudStore(sb,userId){
@@ -1330,17 +1506,18 @@ function closeDayModal(){
   document.removeEventListener('keydown',ov._key); ov.remove(); document.body.style.overflow='';
 }
 function showMemberTab(tab){
+  if(tab==='comparer'&&memberReq===myId) tab='profil';
   memberTab=tab;
   var other=tab!=='profil';
   $('#mTabProfil').setAttribute('aria-pressed',!other);
-  $('#mTabAlbums').setAttribute('aria-pressed',tab==='albums'); $('#mTabHisto').setAttribute('aria-pressed',tab==='historique');
+  $('#mTabAlbums').setAttribute('aria-pressed',tab==='albums'); $('#mTabHisto').setAttribute('aria-pressed',tab==='historique'); $('#mTabComp').setAttribute('aria-pressed',tab==='comparer');
   $('#mAlbums').hidden=!other; $('#mOverview').hidden=other;
   if(!other) return;
   var msg=$('#mAlbumsMsg'), uid=memberReq, seq=++memberSeq;
   function draw(ready){
-    $('#mList').hidden=!ready||tab!=='albums'; $('#mHisto').hidden=!ready||tab!=='historique';
+    $('#mList').hidden=!ready||tab!=='albums'; $('#mHisto').hidden=!ready||tab!=='historique'; $('#mComp').hidden=!ready||tab!=='comparer';
     if(!ready) return;
-    if(tab==='albums') renderList(theirList); else renderHistory();
+    if(tab==='albums') renderList(theirList); else if(tab==='historique') renderHistory(); else renderCompare();
   }
   if(uid===myId){ msg.textContent=''; draw(true); return; }
   msg.textContent=memberRows?'':'Chargement…'; draw(!!memberRows);
@@ -1353,6 +1530,8 @@ function showMemberTab(tab){
 $('#mTabProfil').addEventListener('click',function(){ showMemberTab('profil'); });
 $('#mTabAlbums').addEventListener('click',function(){ showMemberTab('albums'); });
 $('#mTabHisto').addEventListener('click',function(){ showMemberTab('historique'); });
+$('#mTabComp').addEventListener('click',function(){ showMemberTab('comparer'); });
+$('#mCompare').addEventListener('click',function(){ showMemberTab('comparer'); window.scrollTo(0,0); });
 function resetFiche(){ $('#delConfirm').hidden=true; $('#finder').hidden=true; $('#finderConfirm').hidden=true; pending=null; }
 function openFiche(id){ if(id===addingId) addingId=null; currentId=id; ficheMode='view'; rememberLast(); resetFiche(); setView('fiche'); window.scrollTo(0,0); }
 function openAdd(id){ addingId=id; setView('ajout'); window.scrollTo(0,0); }
@@ -1368,13 +1547,13 @@ function setView(v){
     currentId=addingId; ficheMode='add'; rememberLast(); v='fiche';
   } else if(v!=='fiche'||ficheMode==='add') ficheMode='view';
   view=v;
-  var map={accueil:'#viewAccueil',ajout:'#viewAjout',fiche:'#viewFiche',liste:'#viewListe',profil:'#viewProfil',profils:'#viewProfils',membre:'#viewMembre',reseau:'#viewReseau',album:'#viewAlbum'};
+  var map={accueil:'#viewAccueil',ajout:'#viewAjout',fiche:'#viewFiche',liste:'#viewListe',profil:'#viewProfil',profils:'#viewProfils',membre:'#viewMembre',reseau:'#viewReseau',album:'#viewAlbum',notifs:'#viewNotifs'};
   Object.keys(map).forEach(function(k){ $(map[k]).hidden=k!==v; });
-  $('#tabAccueil').setAttribute('aria-pressed',v==='accueil');
+  $('#tabAccueil').setAttribute('aria-pressed',v==='accueil'); $('#tabNotifs').setAttribute('aria-pressed',v==='notifs');
   var adding=v==='fiche'&&ficheMode==='add';
   $('#tabAjout').setAttribute('aria-pressed',v==='ajout'||adding); $('#tabListe').setAttribute('aria-pressed',v==='liste'||(v==='fiche'&&!adding));
   $('#tabProfils').setAttribute('aria-pressed',v==='profils'||v==='membre'||v==='reseau'||v==='album');
-  if(v==='fiche') renderAll(); else if(v==='liste') renderListe(); else if(v==='profil') renderProfil(); else if(v==='profils') renderProfils(); else if(v==='accueil') renderAccueil();
+  if(v==='fiche') renderAll(); else if(v==='liste') renderListe(); else if(v==='profil') renderProfil(); else if(v==='profils') renderProfils(); else if(v==='accueil') renderAccueil(); else if(v==='notifs') renderNotifs();
 }
 function rememberLast(){ try{ localStorage.setItem('journal-ecoute-last',currentId||''); }catch(e){} }
 
@@ -1396,6 +1575,7 @@ function onDocs(list,fromCache){
     currentId=(last&&albums.has(last))?last:(s.length?s[0].id:null);
   }
   updateCounts();
+  if(store&&store.kind==='cloud') checkNotifs().then(function(){ if(view==='notifs') drawNotifs(); });
   var same=before===JSON.stringify(cur()||null);
   var typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#sheet');
   if(same&&typing){ renderSelect(); if(view==='liste') renderListe(); }
@@ -1666,6 +1846,7 @@ $('#tabAjout').addEventListener('click',function(){ setView('ajout'); if(view===
 $('#tabListe').addEventListener('click',function(){ setView('liste'); });
 $('#tabProfils').addEventListener('click',function(){ setView('profils'); });
 $('#tabAccueil').addEventListener('click',function(){ setView('accueil'); });
+$('#tabNotifs').addEventListener('click',function(){ setView('notifs'); });
 /* ---------- démarrage ---------- */
 setView('liste');
 function showLogin(){
@@ -1676,7 +1857,9 @@ function startCloud(sb,session){
   $('#viewLogin').hidden=true; document.querySelector('.tabs').hidden=false;
   $('#btnLogout').hidden=false; $('#btnExport').hidden=true; $('#btnImport').hidden=true; setStatus('Chargement…');
   userEmail=session.user.email||''; myId=session.user.id; profileApi=profileStore(sb,myId);
-  $('#btnProfile').hidden=false; $('#tabProfils').hidden=false; $('#tabAccueil').hidden=false; paintWho();
+  $('#btnProfile').hidden=false; $('#tabProfils').hidden=false; $('#tabAccueil').hidden=false; $('#tabNotifs').hidden=false; paintWho();
+  notif=nLoad(); paintNotifBadge(); clearInterval(notifTimer);
+  notifTimer=setInterval(function(){ if(!document.hidden) checkNotifs().then(function(){ if(view==='notifs') drawNotifs(); }); },120000);
   profileApi.following(myId).then(function(ids){ myFollowing=new Set(ids); }).catch(function(){});
   profileApi.sharedHashes().then(function(m){ sharedHash=m; sharedReady=true; queueShowcase(); }).catch(function(){});
   setView('accueil');
