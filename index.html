@@ -1317,23 +1317,62 @@ function itunes(path){
 }
 function cleanName(n){ return String(n||'').replace(/\s+-\s+(Single|EP)$/i,''); }
 function art(r,size){ return String(r.artworkUrl100||'').replace('100x100bb',size+'x'+size+'bb'); }
+/* réponses gardées en mémoire : Apple limite le nombre d'appels par minute */
+var cache=new Map();
+function cached(path){
+  if(!cache.has(path)) cache.set(path,itunes(path).catch(function(e){ cache.delete(path); throw e; }));
+  return cache.get(path);
+}
+function albumResults(path,country){
+  return cached(path+'&country='+country).then(function(d){
+    return (d.results||[]).filter(function(r){ return r.collectionId&&r.collectionName&&r.wrapperType!=='artist'; })
+      .map(function(r){ return Object.assign({store:country},r); });
+  });
+}
+/* si la recherche contient le nom d'un artiste, on ajoute toute sa discographie */
+function discography(q){
+  var words=' '+norm(q)+' ';
+  return cached('search?term='+encodeURIComponent(q)+'&media=music&entity=musicArtist&limit=5&country=FR').then(function(d){
+    var found=(d.results||[]).find(function(x){ var n=norm(x.artistName||''); return n&&(words.indexOf(' '+n+' ')>=0||(' '+n+' ').indexOf(words)>=0); });
+    /* « artiste + titre » : la recherche d'artiste ne renvoie rien, on passe par les albums trouvés */
+    return found?found.artistId:null;
+  }).then(function(id){ return id?albumResults('lookup?id='+id+'&entity=album&limit=200','FR'):[]; });
+}
+function artistInQuery(q,list){
+  var words=' '+norm(q)+' ';
+  var r=list.find(function(x){ var n=norm(x.artistName||''); return x.artistId&&n&&words.indexOf(' '+n+' ')>=0; });
+  return r?albumResults('lookup?id='+r.artistId+'&entity=album&limit=200','FR'):Promise.resolve([]);
+}
 function searchAlbums(q){
-  var words=norm(q).split(' ').filter(Boolean);
-  return itunes('search?term='+encodeURIComponent(q)+'&media=music&entity=album&country=FR&limit=40').then(function(d){
-    var seen=new Map();
-    (d.results||[]).forEach(function(r,i){
-      var key=(norm(r.collectionName||'')||r.collectionName)+'|'+norm(r.artistName||'')+'|'+r.trackCount, o=seen.get(key);
-      var text=' '+norm((r.collectionName||'')+' '+(r.artistName||''));
-      /* d'abord les albums qui contiennent tous les mots tapés, les singles en dernier */
-      var score=words.filter(function(w){ return text.indexOf(' '+w)<0; }).length*1000+(/ - Single$/i.test(r.collectionName||'')?500:0)+i;
-      if(!o) seen.set(key,{r:r,score:score});
-      else if(r.collectionExplicitness==='explicit') o.r=r;
+  var words=norm(q).split(' ').filter(Boolean), term=encodeURIComponent(q);
+  function score(r){
+    var text=' '+norm(r.collectionName+' '+(r.artistName||''));
+    return words.filter(function(w){ return text.indexOf(' '+w)<0; }).length;
+  }
+  function none(){ return []; }
+  var base='search?term='+term+'&media=music&entity=album&limit=200';
+  return Promise.all([albumResults(base,'FR'),discography(q).catch(none)]).then(function(x){
+    var list=x[0].concat(x[1]);
+    return (x[1].length?Promise.resolve([]):artistInQuery(q,x[0]).catch(none)).then(function(more){
+      list=list.concat(more);
+      /* rien d'exact en France : on regarde aussi le catalogue américain */
+      if(list.some(function(r){ return !score(r); })) return list;
+      return albumResults(base,'US').catch(none).then(function(us){ return list.concat(us); });
     });
-    return Array.from(seen.values()).sort(function(x,y){ return x.score-y.score; }).slice(0,10).map(function(x){ return x.r; });
+  }).then(function(all){
+    var seen=new Map();
+    all.forEach(function(r,i){
+      var key=(norm(r.collectionName)||r.collectionName)+'|'+norm(r.artistName||'')+'|'+r.trackCount, o=seen.get(key);
+      /* d'abord les albums qui contiennent tous les mots tapés, les singles en dernier */
+      var rank=score(r)*10000+(/ - Single$/i.test(r.collectionName)?5000:0)+i;
+      if(!o) seen.set(key,{r:r,rank:rank});
+      else if(r.collectionExplicitness==='explicit'&&o.r.collectionExplicitness!=='explicit') o.r=r;
+    });
+    return Array.from(seen.values()).sort(function(x,y){ return x.rank-y.rank; }).slice(0,60).map(function(x){ return x.r; });
   });
 }
 function albumTracks(r){
-  return itunes('lookup?id='+encodeURIComponent(r.collectionId)+'&entity=song&country=FR&limit=200').then(function(d){
+  return itunes('lookup?id='+encodeURIComponent(r.collectionId)+'&entity=song&country='+(r.store||'FR')+'&limit=200').then(function(d){
     var titles=(d.results||[]).filter(function(t){ return t.wrapperType==='track'&&t.kind==='song'; })
       .sort(function(x,y){ return (x.discNumber||1)-(y.discNumber||1)||x.trackNumber-y.trackNumber; })
       .map(function(t){ return String(t.trackName||''); });
@@ -1345,7 +1384,7 @@ function fetchCover(r){
   if(!r.artworkUrl100) return Promise.reject(new Error('c'));
   return fetch(art(r,600)).then(function(x){ if(!x.ok) throw new Error('c'); return x.blob(); }).then(readCover);
 }
-function missing(r,n){ return r.trackCount>n?' Attention : '+(r.trackCount-n)+' titre(s) indisponible(s) dans le catalogue français.':''; }
+function missing(r,n){ return r.trackCount>n?' Attention : '+(r.trackCount-n)+' titre(s) indisponible(s) dans le catalogue.':''; }
 function details(r){ return [String(r.releaseDate||'').slice(0,4),r.trackCount?plural(r.trackCount,'titre','titres'):''].filter(Boolean).join(' · '); }
 
 /* recherche dans « Ajouter un album » */
@@ -1385,7 +1424,7 @@ function smartAdd(r){
     });
   }).catch(function(){ if(my===smartSeq) smsg('Impossible de récupérer cet album. Essaie une autre version.'); });
 }
-$('#smartQ').addEventListener('input',function(){ clearTimeout(smartTimer); smartSeq++; smartTimer=setTimeout(smartSearch,600); });
+$('#smartQ').addEventListener('input',function(){ clearTimeout(smartTimer); smartSeq++; smartTimer=setTimeout(smartSearch,900); });
 $('#smartQ').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); smartSearch(); } });
 
 /* recherche depuis la fiche d'un album */
