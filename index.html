@@ -299,11 +299,12 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .list tr.sub td{padding:0 0 10px 0;border-bottom:1px solid var(--line)}
 .list tr.open>td{border-bottom-color:transparent}
 .tl{list-style:none;margin:0;padding:2px 0 4px 78px;font-size:14px}
-.tl li{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;gap:10px;padding:3px 0}
+.tl li{display:grid;grid-template-columns:28px minmax(0,1fr) 4.6em 4.2em;gap:10px;padding:3px 0;align-items:baseline}
 .tl .i{font:400 12px var(--mono);color:var(--mute)}
 .tl .tt{overflow-wrap:anywhere}
-.tl .nn{font:500 14px var(--mono);text-align:right;min-width:3.2em}
-.tl .tp{font:400 12px var(--mono);color:var(--mute);min-width:3em;text-align:right}
+.tl .nn{font:500 14px var(--mono);text-align:right;white-space:pre}
+.tl .nn i{font-style:normal;display:inline-block;width:3ch;text-align:left}
+.tl .tp{font:400 12px var(--mono);color:var(--mute);text-align:left;white-space:nowrap}
 .tl .none{color:var(--mute);display:block}
 .list .th{width:52px}
 .list .th div{width:40px;height:40px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
@@ -1025,7 +1026,9 @@ function renderListe(){
     tks.forEach(function(t,i){
       var li=document.createElement('li');
       li.appendChild(el('span','i',String(i+1))); li.appendChild(el('span','tt',t.t||'(sans titre)'));
-      li.appendChild(el('span','nn',typeof t.n==='number'?fmt(t.n,t.n%1?2:0).replace(/,00$/,''):'–'));
+      var nn=el('span','nn'), nv=typeof t.n==='number'?fmt(t.n,t.n%1?2:0).replace(/,00$/,''):'–', ci=nv.indexOf(',');
+      nn.appendChild(document.createTextNode(ci<0?nv:nv.slice(0,ci))); nn.appendChild(el('i',null,ci<0?'':nv.slice(ci)));
+      li.appendChild(nn);
       li.appendChild(el('span','tp',typeof t.top==='number'?'top '+t.top:''));
       ul.appendChild(li);
     });
