@@ -104,8 +104,8 @@ button.tile:hover .tn{text-decoration:underline;text-underline-offset:3px}
   <h1>Journal d'écoute</h1>
   <nav class="tabs" aria-label="Vue">
     <button class="tab" id="tabAccueil" aria-pressed="false" hidden>Accueil</button>
-    <button class="tab" id="tabFiche" aria-pressed="true">Ajouter un album</button>
-    <button class="tab" id="tabListe" aria-pressed="false">Mes albums</button>
+    <button class="tab" id="tabAjout" aria-pressed="false">Ajouter un album</button>
+    <button class="tab" id="tabListe" aria-pressed="true">Mes albums</button>
     <button class="tab" id="tabProfils" aria-pressed="false" hidden>Profils</button>
   </nav>
   <span class="tools"><button class="who" id="btnProfile" hidden aria-label="Mon profil"><span class="av" id="avSmall"></span><span id="whoName"></span></button><button class="link" id="btnExport">Exporter</button><button class="link" id="btnImport">Importer</button><button class="link" id="btnLogout" hidden>Déconnexion</button><input type="file" id="importFile" accept=".json,application/json" hidden></span>
@@ -153,11 +153,20 @@ select:disabled{opacity:.5}
 #newForm input{background:transparent;border:0;border-bottom:1px solid var(--line);padding:6px 2px;min-width:220px;font-size:14px}
 #newForm input:focus{border-bottom-color:var(--text);outline:0}
 </style>
-<section id="viewFiche">
+<section id="viewAjout" hidden style="padding-top:28px">
+  <form id="newForm" autocomplete="off">
+    <input id="newName" placeholder="Titre de l'album" aria-label="Titre de l'album" required>
+    <input id="newArtist" placeholder="Artiste" aria-label="Artiste">
+    <button class="btn main" type="submit">Ajouter</button>
+  </form>
+  <p class="hint">Pour un album qui n'est pas encore dans ta liste. Sa fiche s'ouvre ensuite dans « Mes albums ».</p>
+</section>
+
+<section id="viewFiche" hidden>
+  <div style="padding-top:18px"><button class="link" id="ficheBack">← Mes albums</button></div>
   <div class="picker">
     <label for="albumSelect">Album</label>
     <select id="albumSelect" aria-label="Choisir un album"></select>
-    <button class="btn" id="btnNew">Nouvel album</button>
     <button class="btn danger" id="btnDel">Supprimer</button>
     <span class="confirm" id="delConfirm" hidden>
       <span id="delText"></span>
@@ -165,12 +174,6 @@ select:disabled{opacity:.5}
       <button class="btn" id="delNo">Annuler</button>
     </span>
   </div>
-  <form id="newForm" hidden autocomplete="off">
-    <input id="newName" placeholder="Titre de l'album" aria-label="Titre de l'album" required>
-    <input id="newArtist" placeholder="Artiste" aria-label="Artiste">
-    <button class="btn main" type="submit">Créer</button>
-    <button class="btn" type="button" id="newCancel">Annuler</button>
-  </form>
 
 <style>
 .sheet{display:grid;grid-template-columns:260px minmax(0,1fr);gap:48px;align-items:start}
@@ -281,7 +284,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
       </details>
     </section>
   </div>
-  <p id="emptyMsg" class="hint" hidden style="font-size:15px;padding-top:8px">Aucun album pour l'instant. Crée le premier avec « Nouvel album ».</p>
+  <p id="emptyMsg" class="hint" hidden style="font-size:15px;padding-top:8px">Aucun album pour l'instant. Ajoute le premier avec « Ajouter un album ».</p>
 </section>
 
 <style>
@@ -453,7 +456,7 @@ var SUPABASE_KEY = "sb_publishable_qD-VJEVWYxAzx4_zc79osw_0gBaHvvG";
 (function(){
 "use strict";
 var $=function(s){return document.querySelector(s)};
-var albums=new Map(), currentId=null, view='fiche', store=null, loaded=false, readOnly=false;
+var albums=new Map(), currentId=null, view='liste', store=null, loaded=false, readOnly=false;
 var dirty=new Set(), saving=new Set(), again=new Set(), timers={};
 var sort={key:'avg',dir:-1};
 
@@ -1041,7 +1044,7 @@ function renderListe(){
   });
   document.querySelectorAll('[data-sort]').forEach(function(b){ b.dataset.on=b.dataset.sort===k?'1':'0'; });
   var tb=$('#listRows'); tb.textContent='';
-  $('#listEmpty').hidden=arr.length>0||!loaded; $('#listEmpty').textContent=all.length?'Aucun album ne correspond aux filtres.':'Aucun album.';
+  $('#listEmpty').hidden=arr.length>0||!loaded; $('#listEmpty').textContent=all.length?'Aucun album ne correspond aux filtres.':'Aucun album. Ajoute le premier avec « Ajouter un album ».';
   arr.forEach(function(x){
     var tr=document.createElement('tr'), isOpen=openRows.has(x.id), sub=document.createElement('tr');
     var tda=el('td','ar'), ab=document.createElement('button'); ab.type='button'; ab.className='arr';
@@ -1072,7 +1075,8 @@ function renderListe(){
     if(x.a.cover){ var im=new Image(); im.alt=''; im.src=x.a.cover; box.appendChild(im); }
     td.appendChild(box); tr.appendChild(td);
     var tn=document.createElement('td'), b=el('button','nm',x.a.name||'(sans titre)'); b.type='button';
-    b.addEventListener('click',function(){ currentId=x.id; rememberLast(); setView('fiche'); });
+    b.addEventListener('click',function(){ openFiche(x.id); });
+    box.style.cursor='pointer'; box.addEventListener('click',function(){ openFiche(x.id); });
     tn.appendChild(b); tr.appendChild(tn);
     tr.appendChild(el('td','art',x.a.artist));
     tr.appendChild(el('td','p',x.s.rated+'/'+x.s.total));
@@ -1084,13 +1088,15 @@ $('#fArtist').addEventListener('change',function(e){ flt.artist=e.target.value; 
 $('#fNote').addEventListener('change',function(e){ flt.note=e.target.value; renderListe(); });
 $('#fDate').addEventListener('change',function(e){ flt.date=e.target.value; renderListe(); });
 $('#fReset').addEventListener('click',function(){ flt={artist:'',note:'',date:''}; renderListe(); });
+function resetFiche(){ $('#delConfirm').hidden=true; $('#finder').hidden=true; $('#finderConfirm').hidden=true; pending=null; }
+function openFiche(id){ currentId=id; rememberLast(); resetFiche(); setView('fiche'); window.scrollTo(0,0); }
 function renderAll(){ renderSelect(); renderFiche(); if(view==='liste') renderListe(); }
 function setView(v){
   view=v;
-  var map={accueil:'#viewAccueil',fiche:'#viewFiche',liste:'#viewListe',profil:'#viewProfil',profils:'#viewProfils',membre:'#viewMembre',reseau:'#viewReseau',album:'#viewAlbum'};
+  var map={accueil:'#viewAccueil',ajout:'#viewAjout',fiche:'#viewFiche',liste:'#viewListe',profil:'#viewProfil',profils:'#viewProfils',membre:'#viewMembre',reseau:'#viewReseau',album:'#viewAlbum'};
   Object.keys(map).forEach(function(k){ $(map[k]).hidden=k!==v; });
   $('#tabAccueil').setAttribute('aria-pressed',v==='accueil');
-  $('#tabFiche').setAttribute('aria-pressed',v==='fiche'); $('#tabListe').setAttribute('aria-pressed',v==='liste');
+  $('#tabAjout').setAttribute('aria-pressed',v==='ajout'); $('#tabListe').setAttribute('aria-pressed',v==='liste'||v==='fiche');
   $('#tabProfils').setAttribute('aria-pressed',v==='profils'||v==='membre'||v==='reseau'||v==='album');
   if(v==='fiche') renderAll(); else if(v==='liste') renderListe(); else if(v==='profil') renderProfil(); else if(v==='profils') renderProfils(); else if(v==='accueil') renderAccueil();
 }
@@ -1127,17 +1133,19 @@ function start(s){
 
 /* ---------- actions ---------- */
 function blank(name,artist){ return {name:name,artist:artist,cover:'',tracks:[],created:Date.now(),rated:0}; }
-$('#btnNew').addEventListener('click',function(){ $('#newForm').hidden=false; $('#newName').focus(); });
-$('#newCancel').addEventListener('click',function(){ $('#newForm').hidden=true; $('#newForm').reset(); });
 $('#newForm').addEventListener('submit',function(e){
   e.preventDefault();
   var name=$('#newName').value.trim(); if(!name) return;
-  var id=newId(); albums.set(id,blank(name,$('#newArtist').value.trim()));
-  currentId=id; rememberLast(); loaded=true;
-  $('#newForm').hidden=true; $('#newForm').reset();
-  renderAll(); flush(id);
+  var artist=$('#newArtist').value.trim(), key=norm(name)+'|'+norm(artist), found=null;
+  albums.forEach(function(a,id){ if(!found&&norm(a.name)+'|'+norm(a.artist)===key) found=id; });
+  $('#newForm').reset();
+  /* norm() vide les titres sans lettres latines : on ne les compare pas */
+  if(found&&norm(name)){ openFiche(found); setStatus('Tu as déjà cet album dans ta liste.'); return; }
+  var id=newId(); albums.set(id,blank(name,artist));
+  loaded=true; openFiche(id); flush(id);
 });
-$('#albumSelect').addEventListener('change',function(e){ currentId=e.target.value; rememberLast(); $('#delConfirm').hidden=true; renderFiche(); });
+$('#ficheBack').addEventListener('click',function(){ setView('liste'); });
+$('#albumSelect').addEventListener('change',function(e){ currentId=e.target.value; rememberLast(); resetFiche(); renderFiche(); });
 $('#btnDel').addEventListener('click',function(){
   var a=cur(); if(!a) return;
   $('#delText').textContent='Supprimer « '+(a.name||'sans titre')+' » ?'; $('#delConfirm').hidden=false;
@@ -1147,7 +1155,7 @@ $('#delYes').addEventListener('click',function(){
   var id=currentId; $('#delConfirm').hidden=true; if(!id) return;
   albums.delete(id); dirty.delete(id); clearTimeout(timers[id]); currentId=null;
   var s=sortedAlbums(); currentId=s.length?s[0].id:null;
-  renderAll(); setStatus('Suppression…');
+  renderAll(); setView('liste'); setStatus('Suppression…');
   store.remove(id).then(function(){ setStatus('Enregistré'); }).catch(function(){ setStatus('Échec de la suppression.',true); });
 });
 $('#albumName').addEventListener('input',function(e){ var a=cur(); if(!a) return; a.name=e.target.value; renderSelect(); queueSave(currentId); });
@@ -1294,7 +1302,7 @@ $('#coverClear').addEventListener('click',function(){ var a=cur(); if(!a) return
 $('#cover').addEventListener('drop',function(e){ var f=e.dataTransfer&&e.dataTransfer.files[0]; setCover(f); });
 
 /* onglets et tri */
-$('#tabFiche').addEventListener('click',function(){ setView('fiche'); });
+$('#tabAjout').addEventListener('click',function(){ setView('ajout'); $('#newName').focus(); });
 $('#tabListe').addEventListener('click',function(){ setView('liste'); });
 $('#tabProfils').addEventListener('click',function(){ setView('profils'); });
 $('#tabAccueil').addEventListener('click',function(){ setView('accueil'); });
@@ -1307,7 +1315,7 @@ document.querySelectorAll('[data-sort]').forEach(function(b){
 });
 
 /* ---------- démarrage ---------- */
-setView('fiche');
+setView('liste');
 function showLogin(){
   $('#viewFiche').hidden=true; $('#viewListe').hidden=true; $('#viewLogin').hidden=false;
   document.querySelector('.tabs').hidden=true; setStatus('Non connecté');
