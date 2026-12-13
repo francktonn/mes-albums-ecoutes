@@ -290,6 +290,11 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .list th button{background:none;border:0;padding:0;font:inherit;color:inherit}
 .list th button:hover,.list th button[data-on="1"]{color:var(--text)}
 .list td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.flt{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:flex-end;margin-top:22px}
+.flt label{display:flex;flex-direction:column;gap:4px}
+.flt .k{font:400 12px var(--mono);color:var(--mute)}
+.flt select{min-width:0;width:auto;max-width:240px}
+.flt #fCount{margin-left:auto}
 .list .ar{width:26px;padding-right:4px}
 .list .arr{background:none;border:0;padding:4px;color:var(--mute);display:flex;align-items:center;justify-content:center}
 .list .arr:hover{color:var(--text)}
@@ -317,6 +322,13 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .list th.r{text-align:right;padding-right:0}
 </style>
 <section id="viewListe" hidden>
+  <div class="flt">
+    <label><span class="k">Artiste</span><select id="fArtist"></select></label>
+    <label><span class="k">Note</span><select id="fNote"><option value="">Toutes</option><option value="8-10">10 – 8</option><option value="6-8">8 – 6</option><option value="4-6">6 – 4</option><option value="2-4">4 – 2</option><option value="0-2">2 – 0</option></select></label>
+    <label><span class="k">Noté</span><select id="fDate"><option value="">Toutes les dates</option><option value="1">Aujourd'hui</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="365">12 derniers mois</option></select></label>
+    <button class="link" id="fReset" hidden>Réinitialiser</button>
+    <span class="k" id="fCount"></span>
+  </div>
   <table class="list">
     <thead><tr>
       <th></th>
@@ -1000,8 +1012,25 @@ function renderFiche(){
   renderCover(a); buildRows(a); updateDerived();
 }
 var openRows=new Set();
+var flt={artist:'',note:'',date:''};
 function renderListe(){
-  var arr=[]; albums.forEach(function(a,id){ var s=stats(a); arr.push({id:id,a:a,s:s}); });
+  var arr=[], all=[]; albums.forEach(function(a,id){ var s=stats(a); all.push({id:id,a:a,s:s}); });
+  var names={}; all.forEach(function(x){ var n=String(x.a.artist||'').trim(); if(n) names[n.toLowerCase()]=names[n.toLowerCase()]||n; });
+  var list=Object.keys(names).map(function(k){ return names[k]; }).sort(function(a,b){ return a.localeCompare(b,'fr',{sensitivity:'base'}); });
+  if(flt.artist&&!names[flt.artist.toLowerCase()]) flt.artist='';
+  var fa=$('#fArtist'); fa.textContent=''; var o0=document.createElement('option'); o0.value=''; o0.textContent='Tous les artistes'; fa.appendChild(o0);
+  list.forEach(function(n){ var o=document.createElement('option'); o.value=n; o.textContent=n; fa.appendChild(o); });
+  fa.value=flt.artist; $('#fNote').value=flt.note; $('#fDate').value=flt.date;
+  var now=Date.now(), nr=flt.note?flt.note.split('-').map(Number):null, since=flt.date?now-Number(flt.date)*86400000:0;
+  if(flt.date==='1'){ var d0=new Date(); d0.setHours(0,0,0,0); since=d0.getTime(); }
+  all.forEach(function(x){
+    if(flt.artist&&String(x.a.artist||'').trim().toLowerCase()!==flt.artist.toLowerCase()) return;
+    if(nr){ var v=x.s.avg; if(v==null) return; var lo=nr[0], hi=nr[1]; if(!(v>=lo&&(hi===10?v<=10:v<hi))) return; }
+    if(since){ var t=x.a.rated||x.a.created||0; if(!x.s.rated||t<since) return; }
+    arr.push(x);
+  });
+  var on=!!(flt.artist||flt.note||flt.date); $('#fReset').hidden=!on;
+  $('#fCount').textContent=on?(arr.length+' sur '+all.length+' album'+(all.length>1?'s':'')):'';
   var k=sort.key, d=sort.dir;
   arr.sort(function(x,y){
     var r;
@@ -1012,7 +1041,7 @@ function renderListe(){
   });
   document.querySelectorAll('[data-sort]').forEach(function(b){ b.dataset.on=b.dataset.sort===k?'1':'0'; });
   var tb=$('#listRows'); tb.textContent='';
-  $('#listEmpty').hidden=arr.length>0||!loaded;
+  $('#listEmpty').hidden=arr.length>0||!loaded; $('#listEmpty').textContent=all.length?'Aucun album ne correspond aux filtres.':'Aucun album.';
   arr.forEach(function(x){
     var tr=document.createElement('tr'), isOpen=openRows.has(x.id), sub=document.createElement('tr');
     var tda=el('td','ar'), ab=document.createElement('button'); ab.type='button'; ab.className='arr';
@@ -1051,6 +1080,10 @@ function renderListe(){
     tb.appendChild(tr); tb.appendChild(sub);
   });
 }
+$('#fArtist').addEventListener('change',function(e){ flt.artist=e.target.value; renderListe(); });
+$('#fNote').addEventListener('change',function(e){ flt.note=e.target.value; renderListe(); });
+$('#fDate').addEventListener('change',function(e){ flt.date=e.target.value; renderListe(); });
+$('#fReset').addEventListener('click',function(){ flt={artist:'',note:'',date:''}; renderListe(); });
 function renderAll(){ renderSelect(); renderFiche(); if(view==='liste') renderListe(); }
 function setView(v){
   view=v;
