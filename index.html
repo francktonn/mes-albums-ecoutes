@@ -661,7 +661,7 @@ function paintFollow(){
 function showMember(m,self){
   paintAvatar($('#mAv'),{avatar:m.avatar,pseudo:m.pseudo});
   $('#mName').textContent=m.pseudo||'(sans pseudo)';
-  $('#mNote').textContent=self?(m.is_public?'Ton profil, tel que les autres le voient':'Ton profil est masqué : toi seul peux le voir'):'';
+  $('#mNote').textContent=self?(m.is_public?:'Ton profil est masqué : toi seul peux le voir'):'';
   var top=Array.isArray(m.top)?m.top.slice(0,4):[], box=$('#mTop'); box.textContent='';
   for(var i=0;i<4;i++) box.appendChild(tileEl(top[i]||null,i+1,m.user_id,m.pseudo));
   var rec=Array.isArray(m.recent)?m.recent.slice(0,6):[], ol=$('#mRecent'); ol.textContent='';
