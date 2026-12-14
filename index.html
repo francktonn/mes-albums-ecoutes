@@ -908,13 +908,15 @@ function showNetwork(id,kind,name){
   var ul=$('#rList'), msg=$('#rMsg'); ul.textContent=''; msg.textContent='Chargement…';
   (kind==='followers'?profileApi.followers(id):profileApi.following(id)).then(function(ids){
     return profileApi.byIds(ids).then(function(rows){
-      msg.textContent=rows.length?'':(ids.length?'Les profils de cette liste sont masqués.':(kind==='followers'?'Aucun abonné pour l\'instant.':'Aucun abonnement pour l\'instant.'));
+      var got={}; rows.forEach(function(r){ got[r.user_id]=1; });
+      ids.forEach(function(id){ if(!got[id]) rows.push({user_id:id,pseudo:'Membre sans pseudo',avatar:'',ghost:true}); });
+      msg.textContent=rows.length?'':(kind==='followers'?'Aucun abonné pour l\'instant.':'Aucun abonnement pour l\'instant.');
       rows.forEach(function(r){
         var li=document.createElement('li'), b=document.createElement('button'); b.type='button';
         var av=el('span','av'); paintAvatar(av,{avatar:r.avatar,pseudo:r.pseudo}); b.appendChild(av);
         b.appendChild(el('span','pn',String(r.pseudo)));
         if(r.user_id===myId) b.appendChild(el('span','you','toi')); else if(myFollowing.has(r.user_id)) b.appendChild(el('span','you','suivi'));
-        b.addEventListener('click',function(){ openMember(r.user_id); });
+        if(r.ghost){ b.disabled=true; b.style.opacity='.6'; b.style.cursor='default'; } else b.addEventListener('click',function(){ openMember(r.user_id); });
         li.appendChild(b); ul.appendChild(li);
       });
     });
@@ -1119,7 +1121,8 @@ function checkNotifs(){
       var mine={}; albums.forEach(function(a){ if(stats(a).rated) mine[akey(a)]=1; });
       var have={}; notif.items.forEach(function(i){ have[i.id]=1; });
       var add=[], t0=Date.now();
-      x[0].forEach(function(u){ avCache[u.user_id]=u.avatar||''; add.push({id:'f:'+u.user_id+':'+t0,k:'follow',t:t0,d:t0,uid:u.user_id,who:u.pseudo}); });
+      var seenF={}; x[0].forEach(function(u){ seenF[u.user_id]=1; avCache[u.user_id]=u.avatar||''; add.push({id:'f:'+u.user_id+':'+t0,k:'follow',t:t0,d:t0,uid:u.user_id,who:u.pseudo}); });
+      newF.forEach(function(id){ if(!seenF[id]) add.push({id:'f:'+id+':'+t0,k:'follow',t:t0,d:t0,uid:id,who:'Un nouveau membre',ghost:true}); });
       x[1].forEach(function(u){
         avCache[u.user_id]=u.avatar||'';
         (Array.isArray(u.recent)?u.recent:[]).forEach(function(y){
@@ -1142,7 +1145,7 @@ function notifItem(i,unread,mine){
   mid.appendChild(el('div','fw',String(i.who||'?')+' · '+ago(i.t)));
   if(i.k==='follow'){
     mid.appendChild(el('div','fn','te suit désormais'));
-    b.addEventListener('click',function(){ openMember(i.uid); });
+    if(!i.ghost) b.addEventListener('click',function(){ openMember(i.uid); });
   } else {
     mid.appendChild(el('div','fn','a noté '+String(i.name||'(sans titre)')));
     var sub=[]; if(i.artist) sub.push(String(i.artist)); if(mine!=null) sub.push('ta moyenne '+fmt(mine,2));
@@ -1894,6 +1897,12 @@ function startCloud(sb,session){
   profileApi.load().then(function(d){
     if(d) profile={pseudo:d.pseudo||'',avatar:d.avatar||'',is_public:d.is_public!==false,top:Array.isArray(d.top)?d.top:[],recent:Array.isArray(d.recent)?d.recent:[],top_at:Number(d.top_at)||0};
     profileReady=true; paintWho(); queueShowcase(); if(view==='accueil') paintAvatar($('#hAv'),profile), $('#hName').textContent=profile.pseudo||userEmail.split('@')[0];
+    /* pas de pseudo = profil invisible pour les autres : on en crée un par défaut (modifiable dans Paramètres) */
+    if(!profile.pseudo){
+      var def=(userEmail.split('@')[0]||'').replace(/[^\w.\-]/g,'').slice(0,30)||'membre';
+      profile.pseudo=def; profile.is_public=true;
+      profileApi.save(profile,{top:profile.top,recent:profile.recent}).then(function(){ paintWho(); if(view==='accueil') $('#hName').textContent=def; }).catch(function(){ profile.pseudo=''; });
+    }
   }).catch(function(){});
   start(cloudStore(sb,session.user.id));
 }
