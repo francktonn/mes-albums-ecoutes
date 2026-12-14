@@ -1267,16 +1267,19 @@ function buildRows(a){
       var raw=inP.value.trim();
       if(raw===''){ t.top=null; inP.classList.remove('bad'); touch(); return; }
       var v=Number(raw);
-      if(!/^\d+$/.test(raw)||v<1){ inP.classList.add('bad'); return; }
+      if(!/^\d+$/.test(raw)||v<1||v>a.tracks.length){ inP.classList.add('bad'); inP.title='Le top va de 1 à '+a.tracks.length; return; }
+      inP.title='';
       inP.classList.remove('bad'); t.top=v; touch();
     });
     /* à la validation (Entrée ou sortie du champ) : décale les rangs en dessous pour faire de la place */
     inP.addEventListener('change',function(){
       if(inP.classList.contains('bad')||t.top==null) return;
       var others=a.tracks.filter(function(o){ return o!==t&&o.top!=null&&o.top>=t.top; }).sort(function(x,y){ return x.top-y.top; });
-      var want=t.top, moved=false;
-      for(var k=0;k<others.length;k++){ if(others[k].top===want){ others[k].top=++want; moved=true; } else if(others[k].top>want) break; }
-      if(!moved) return;
+      var want=t.top, chain=[];
+      for(var k=0;k<others.length;k++){ if(others[k].top===want){ chain.push(others[k]); want++; } else if(others[k].top>want) break; }
+      if(!chain.length) return;
+      if(want>a.tracks.length){ inP.classList.add('bad'); inP.title='Plus de place dans le top : libère un rang d\'abord'; return; }
+      chain.forEach(function(o){ o.top++; });
       var rs=tb.rows; a.tracks.forEach(function(o,j){ var f=rs[j]&&rs[j].querySelector('.p'); if(f&&o!==t) f.value=o.top==null?'':String(o.top); });
       touch();
     });
