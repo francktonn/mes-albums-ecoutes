@@ -274,6 +274,11 @@ select:disabled{opacity:.5}
 .avg b{font:500 56px/1 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .avg i{font:400 14px var(--mono);color:var(--mute);font-style:normal}
 #avgInfo{margin-top:6px}
+.ldate{display:block;margin-top:18px}
+.ldate input{display:block;margin-top:6px;background:transparent;color:var(--text);border:0;border-bottom:1px solid var(--line);font:400 14px var(--mono);padding:4px 0;color-scheme:dark;min-width:150px}
+.ldate input:focus{outline:0;border-bottom-color:var(--text)}
+.ldate input:disabled{opacity:1;color:var(--text);border-bottom-color:transparent;-webkit-text-fill-color:var(--text)}
+.ldate input:disabled::-webkit-calendar-picker-indicator{display:none}
 .toplist{list-style:none;margin:8px 0 0;padding:0}
 .toplist li{display:grid;grid-template-columns:2.2ch 1fr auto;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
 .toplist li:first-child{border-top:1px solid var(--line)}
@@ -302,6 +307,7 @@ select:disabled{opacity:.5}
         <div class="k">Moyenne</div>
         <div class="avg"><b id="avg">–</b><i>/10</i></div>
         <div class="k" id="avgInfo"></div>
+        <label class="ldate"><span class="k">Écouté le</span><input type="date" id="listenDate" aria-label="Date d'écoute de l'album"></label>
       </div>
       <div>
         <div class="k">Mon top</div>
@@ -1276,6 +1282,7 @@ function buildRows(a){
 }
 function updateDerived(){
   var a=cur(); if(!a) return;
+  paintListenDate();
   var s=stats(a);
   $('#avg').textContent=fmt(s.avg,2);
   $('#avgInfo').textContent=s.total?(s.rated+' note'+(s.rated>1?'s':'')+' sur '+s.total+' titre'+(s.total>1?'s':'')):'Aucun titre';
@@ -1293,6 +1300,13 @@ function updateDerived(){
     ol.appendChild(li);
   });
 }
+function dayStr(t){ if(!t) return ''; var d=new Date(t); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function paintListenDate(){ var a=cur(), i=$('#listenDate'); if(!i||!a) return; i.value=dayStr(a.rated); i.disabled=ficheMode==='view'; }
+$('#listenDate').addEventListener('change',function(e){
+  var a=cur(); if(!a) return; var v=e.target.value;
+  if(!v){ a.rated=0; } else { var p=v.split('-'); a.rated=new Date(+p[0],+p[1]-1,+p[2],12,0,0).getTime(); }
+  touch();
+});
 function touch(){ updateDerived(); if(currentId) queueSave(currentId); }
 function renderMode(){
   var locked=ficheMode==='view', adding=ficheMode==='add';
@@ -1304,6 +1318,7 @@ function renderMode(){
   $('#doneRow').hidden=!adding;
   ['#albumName','#albumArtist'].forEach(function(q){ $(q).readOnly=locked; $(q).tabIndex=locked?-1:0; });
   $('#cover').tabIndex=locked?-1:0;
+  paintListenDate();
 }
 function renderFiche(){
   var a=cur();
