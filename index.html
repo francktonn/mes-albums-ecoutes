@@ -1247,7 +1247,7 @@ function buildRows(a){
       if(raw===''){ t.n=null; inN.classList.remove('bad'); touch(); return; }
       var v=Number(raw);
       if(!isFinite(v)||v<0||v>10){ inN.classList.add('bad'); return; }
-      inN.classList.remove('bad'); t.n=Math.round(v*100)/100; a.rated=Date.now(); touch();
+      inN.classList.remove('bad'); t.n=Math.round(v*100)/100; if(!a.rated) a.rated=Date.now(); touch();
     });
     inN.addEventListener('blur',function(){ if(!inN.classList.contains('bad')) inN.value=fmtIn(t.n); });
     inN.addEventListener('keydown',function(e){
