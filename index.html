@@ -1270,6 +1270,16 @@ function buildRows(a){
       if(!/^\d+$/.test(raw)||v<1){ inP.classList.add('bad'); return; }
       inP.classList.remove('bad'); t.top=v; touch();
     });
+    /* à la validation (Entrée ou sortie du champ) : décale les rangs en dessous pour faire de la place */
+    inP.addEventListener('change',function(){
+      if(inP.classList.contains('bad')||t.top==null) return;
+      var others=a.tracks.filter(function(o){ return o!==t&&o.top!=null&&o.top>=t.top; }).sort(function(x,y){ return x.top-y.top; });
+      var want=t.top, moved=false;
+      for(var k=0;k<others.length;k++){ if(others[k].top===want){ others[k].top=++want; moved=true; } else if(others[k].top>want) break; }
+      if(!moved) return;
+      var rs=tb.rows; a.tracks.forEach(function(o,j){ var f=rs[j]&&rs[j].querySelector('.p'); if(f&&o!==t) f.value=o.top==null?'':String(o.top); });
+      touch();
+    });
     td3.appendChild(inP); tr.appendChild(td3);
 
     var td4=el('td','cx'), bx=el('button','x','×'); bx.type='button'; bx.setAttribute('aria-label','Supprimer le titre '+(i+1));
