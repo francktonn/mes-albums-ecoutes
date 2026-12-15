@@ -49,7 +49,9 @@ button{cursor:pointer}
 .mh h2{margin:0;font:500 24px/1.2 var(--sans)}
 .sec{font:400 12px var(--mono);color:var(--mute);margin:0 0 12px}
 .top4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;max-width:760px;margin-bottom:42px}
-.tile .cv{aspect-ratio:1;background:var(--panel);border:1px solid var(--line);overflow:hidden;position:relative}
+.top4{align-items:start}
+.tile{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;min-width:0}
+.tile .cv{width:100%;flex:none;aspect-ratio:1;background:var(--panel);border:1px solid var(--line);overflow:hidden;position:relative}
 .tile .cv img{width:100%;height:100%;object-fit:cover;display:block}
 .tile .rk{position:absolute;top:0;left:0;background:var(--bg);color:var(--accent);font:500 12px var(--mono);padding:2px 7px}
 .tile .tn{margin-top:8px;font-size:14px;line-height:1.3}
