@@ -600,7 +600,7 @@ var SUPABASE_KEY = "sb_publishable_qD-VJEVWYxAzx4_zc79osw_0gBaHvvG";
 "use strict";
 var $=function(s){return document.querySelector(s)};
 var albums=new Map(), currentId=null, view='liste', ficheMode='view', addingId=null, store=null, loaded=false, readOnly=false;
-var dirty=new Set(), saving=new Set(), again=new Set(), timers={};
+var dirty=new Set(), saving=new Set(), again=new Set(), timers={}, localEdit={};
 
 /* ---------- utilitaires ---------- */
 function fmt(n,d){ if(n==null) return '–'; return n.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -1176,9 +1176,10 @@ function cloudStore(sb,userId){
   var cbk=null;
   function fail(e){ var er=new Error(e&&e.message||'erreur'); er.code=(e&&(e.code==='42501'||/jwt|auth/i.test(e.message||'')))?'session':'upstream'; throw er; }
   function load(){
+    var t0=Date.now();
     return sb.from('albums').select('id,data').then(function(r){
       if(r.error) fail(r.error);
-      cbk(r.data.map(function(x){ return {id:x.id,data:x.data}; }),false);
+      cbk(r.data.map(function(x){ return {id:x.id,data:x.data}; }),false,t0);
     });
   }
   return {
@@ -1199,7 +1200,7 @@ function cloudStore(sb,userId){
 
 /* ---------- enregistrement ---------- */
 function queueSave(id){
-  dirty.add(id); setStatus('Modifications non enregistrées');
+  localEdit[id]=Date.now(); dirty.add(id); setStatus('Modifications non enregistrées');
   clearTimeout(timers[id]);
   timers[id]=setTimeout(function(){ timers[id]=null; flush(id); },700);
 }
@@ -1209,7 +1210,7 @@ function flush(id){
   if(!a){ dirty.delete(id); return Promise.resolve(); }
   saving.add(id); setStatus('Enregistrement…');
   return store.save(id,clone(a)).then(function(){
-    saving.delete(id);
+    saving.delete(id); localEdit[id]=Date.now();
     if(again.delete(id)) return flush(id);
     if(!timers[id]){ dirty.delete(id); setStatus(store.kind==='local'?'Enregistré sur cet appareil':'Enregistré'); }
     if(store.kind==='cloud') queueShowcase();
@@ -1591,15 +1592,17 @@ function setView(v){
 function rememberLast(){ try{ localStorage.setItem('journal-ecoute-last',currentId||''); }catch(e){} }
 
 /* ---------- données reçues ---------- */
-function onDocs(list,fromCache){
+function onDocs(list,fromCache,t0){
   var before=JSON.stringify(cur()||null), seen=new Set();
+  /* une réponse partie avant ma dernière modification est périmée : elle ne doit pas écraser ce que je viens de saisir */
+  function stale(id){ return t0!=null&&localEdit[id]!=null&&localEdit[id]>=t0-1500; }
   list.forEach(function(x){
     seen.add(x.id);
-    if(dirty.has(x.id)||saving.has(x.id)) return;
+    if(dirty.has(x.id)||saving.has(x.id)||stale(x.id)) return;
     albums.set(x.id,normalize(x.data));
   });
   Array.from(albums.keys()).forEach(function(id){
-    if(!seen.has(id)&&!dirty.has(id)&&!saving.has(id)) albums.delete(id);
+    if(!seen.has(id)&&!dirty.has(id)&&!saving.has(id)&&!stale(id)) albums.delete(id);
   });
   if(!loaded&&(fromCache===false||list.length)){ loaded=true; clearTimeout(loadTimer); if(store.kind==='cloud') queueShowcase(); setStatus(store.kind==='local'?'Enregistré sur cet appareil':'Enregistré'); }
   if(!currentId||!albums.has(currentId)){
