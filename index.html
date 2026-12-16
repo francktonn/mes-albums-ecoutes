@@ -330,6 +330,18 @@ select:disabled{opacity:.5}
 .tracks td.ct{width:5.5ch}
 .tracks input.bad,.tracks input.dup{color:var(--accent);box-shadow:inset 0 -1px 0 var(--accent)}
 .tracks td.cx{width:3ch}
+.tracks input.v::placeholder{color:var(--mute);opacity:.55}
+#viewFiche.locked .tracks input::placeholder{color:transparent}
+@media (max-width:640px){
+  #viewFiche:not(.locked) .tracks input.v{border:1px solid var(--line);border-radius:3px;background:var(--panel);min-height:42px;padding:0 4px;font-size:16px}
+  #viewFiche:not(.locked) .tracks input.v:focus{border-color:var(--text);box-shadow:none}
+  #viewFiche:not(.locked) .tracks input.v.bad,#viewFiche:not(.locked) .tracks input.v.dup{border-color:var(--accent)}
+  #viewFiche:not(.locked) .tracks td{padding-top:5px;padding-bottom:5px}
+  #viewFiche:not(.locked) .tracks td.cn{width:74px;padding-left:4px;padding-right:4px}
+  #viewFiche:not(.locked) .tracks td.ct{width:60px;padding-right:4px}
+  #viewFiche:not(.locked) .tracks td.cx{width:34px;text-align:center}
+  .tracks input{font-size:16px}
+}
 .x{background:none;border:0;color:var(--mute);font:400 16px var(--mono);padding:4px 6px;line-height:1}
 .x:hover{color:var(--accent)}
 .actions{display:flex;gap:12px;align-items:center;margin-top:14px;flex-wrap:wrap}
@@ -1253,7 +1265,7 @@ function buildRows(a){
     td1.appendChild(inT); tr.appendChild(td1);
 
     var td2=el('td','cn'), inN=document.createElement('input');
-    inN.className='v n'; inN.value=fmtIn(t.n); inN.inputMode='decimal'; inN.setAttribute('aria-label','Note du titre '+(i+1));
+    inN.className='v n'; inN.value=fmtIn(t.n); inN.inputMode='decimal'; inN.placeholder='note'; inN.setAttribute('aria-label','Note du titre '+(i+1));
     inN.addEventListener('input',function(){
       var raw=inN.value.trim().replace(',','.');
       if(raw===''){ t.n=null; inN.classList.remove('bad'); touch(); return; }
@@ -1268,7 +1280,7 @@ function buildRows(a){
     td2.appendChild(inN); tr.appendChild(td2);
 
     var td3=el('td','ct'), inP=document.createElement('input');
-    inP.className='v p'; inP.value=t.top==null?'':String(t.top); inP.inputMode='numeric'; inP.setAttribute('aria-label','Rang dans le top du titre '+(i+1));
+    inP.className='v p'; inP.value=t.top==null?'':String(t.top); inP.inputMode='numeric'; inP.placeholder='top'; inP.setAttribute('aria-label','Rang dans le top du titre '+(i+1));
     inP.addEventListener('input',function(){
       var raw=inP.value.trim();
       if(raw===''){ t.top=null; inP.classList.remove('bad'); touch(); return; }
