@@ -428,6 +428,24 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .list .m{font:500 15px var(--mono);text-align:right;padding-right:0}
 .list .p{font:400 13px var(--mono);color:var(--mute)}
 .list th.r{text-align:right;padding-right:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:3px;margin:22px 0 4px}
+.seg button{background:none;border:0;color:var(--mute);font:400 13px var(--mono);padding:7px 14px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{color:var(--text);background:var(--panel)}
+.sons{max-width:640px;margin-top:28px}
+.sg{margin:0 0 34px}
+.sg-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--text);padding-bottom:8px;margin-bottom:2px}
+.sg-h b{font:500 17px/1.3 var(--sans);overflow-wrap:anywhere}
+.sg-h .k{white-space:nowrap}
+.sg ol{list-style:none;margin:0;padding:0}
+.sg li button{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0;color:inherit}
+.sg li button:hover .sn{text-decoration:underline;text-underline-offset:3px}
+.sg .sr{font:400 12px var(--mono);color:var(--mute)}
+.sg li:nth-child(-n+3) .sr{color:var(--accent);font-weight:500}
+.sg .sn{font-size:15px;overflow-wrap:anywhere}
+.sg .sa{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.sg .sv{font:500 15px var(--mono)}
+.sg .more{margin-top:10px}
 .tabn{margin-left:6px;font:400 11px var(--mono);color:var(--mute)}
 .tabn:empty{display:none}
 .tab[aria-pressed="true"] .tabn{color:var(--text)}
@@ -462,6 +480,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 }
 </style>
 <section id="viewListe" hidden>
+  <div class="seg" role="group" aria-label="Affichage"><button type="button" data-f="mode" data-m="albums" aria-pressed="true">Albums</button><button type="button" data-f="mode" data-m="sons" aria-pressed="false">Top des sons</button></div>
   <div class="flt">
     <label class="fq"><span class="k">Recherche</span><input class="srch" type="search" data-f="q" placeholder="Titre ou artiste" aria-label="Rechercher un album" autocomplete="off" spellcheck="false"></label>
     <label><span class="k">Artiste</span><select data-f="artist"></select></label>
@@ -481,6 +500,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
     </tr></thead>
     <tbody data-f="rows"></tbody>
   </table>
+  <div class="sons" data-f="sons" hidden></div>
   <p data-f="empty" class="hint" hidden>Aucun album.</p>
 </section>
 
@@ -1431,12 +1451,52 @@ function renderList(L){
     tr.appendChild(el('td','m',fmt(x.s.avg,2)));
     tb.appendChild(tr); tb.appendChild(sub);
   });
+  /* mode « Top des sons » : classement des titres notés, par artiste */
+  var son=L.mode==='sons', sbox=$f('sons');
+  L.root.querySelector('table.list').hidden=son; sbox.hidden=!son;
+  L.root.querySelectorAll('[data-f="mode"]').forEach(function(b){ b.setAttribute('aria-pressed',b.dataset.m===(son?'sons':'albums')); });
+  if(!son) return;
+  sbox.textContent=''; $f('empty').hidden=true;
+  var groups={};
+  arr.forEach(function(x){
+    var an=String(x.a.artist||'').trim()||'Artiste inconnu', key=an.toLowerCase(), g=groups[key]||(groups[key]={name:an,rows:[]});
+    (Array.isArray(x.a.tracks)?x.a.tracks:[]).forEach(function(t){
+      if(typeof t.n!=='number'||!t.t) return;
+      g.rows.push({t:t.t,n:t.n,top:typeof t.top==='number'?t.top:null,x:x});
+    });
+  });
+  var gl=Object.keys(groups).map(function(k){ return groups[k]; }).filter(function(g){ return g.rows.length; }).sort(function(a,b){ return a.name.localeCompare(b.name,'fr',{sensitivity:'base'}); });
+  if(!gl.length){ sbox.appendChild(el('p','hint',all.length?'Aucun titre noté pour ces filtres.':L.none)); return; }
+  gl.forEach(function(g){
+    g.rows.sort(function(a,b){
+      return b.n-a.n||(a.top==null?999:a.top)-(b.top==null?999:b.top)||(b.x.s.avg||0)-(a.x.s.avg||0)||a.t.localeCompare(b.t,'fr');
+    });
+    var cap=flt.artist?g.rows.length:Math.min(5,g.rows.length);
+    var sec=el('div','sg'), h=el('div','sg-h'); h.appendChild(el('b',null,g.name)); h.appendChild(el('span','k',plural(g.rows.length,'son noté','sons notés'))); sec.appendChild(h);
+    var ol=document.createElement('ol');
+    g.rows.slice(0,cap).forEach(function(r,i){
+      var li=document.createElement('li'), b=document.createElement('button'), mid=document.createElement('div'); b.type='button';
+      mid.appendChild(el('div','sn',r.t)); mid.appendChild(el('div','sa',r.x.a.name||'(sans titre)'));
+      b.appendChild(el('span','sr',String(i+1))); b.appendChild(mid); b.appendChild(el('span','sv',fmt(r.n,r.n%1?2:0)));
+      b.addEventListener('click',function(){ L.pick(r.x); });
+      li.appendChild(b); ol.appendChild(li);
+    });
+    sec.appendChild(ol);
+    if(cap<g.rows.length){
+      var mb=el('button','link more','Voir les '+g.rows.length+' sons'); mb.type='button';
+      mb.addEventListener('click',function(){ var real=Object.keys(names).filter(function(k){ return k===g.name.toLowerCase(); })[0]; L.flt.artist=real?names[real]:g.name; renderList(L); });
+      sec.appendChild(mb);
+    }
+    sbox.appendChild(sec);
+  });
 }
 function newList(root,o){
   var L={root:root,items:o.items,pick:o.pick,ready:o.ready,none:o.none};
+  L.mode=L.mode||'albums';
   L.reset=function(){ L.flt={artist:'',note:'',date:'',q:''}; L.sort={key:'avg',dir:-1}; L.open=new Set(); };
   L.reset();
   ['artist','note','date'].forEach(function(k){ root.querySelector('[data-f="'+k+'"]').addEventListener('change',function(e){ L.flt[k]=e.target.value; renderList(L); }); });
+  root.querySelectorAll('[data-f="mode"]').forEach(function(b){ b.addEventListener('click',function(){ L.mode=b.dataset.m; renderList(L); }); });
   var qi=root.querySelector('[data-f="q"]'); if(qi) qi.addEventListener('input',function(e){ L.flt.q=e.target.value; renderList(L); });
   root.querySelector('[data-f="reset"]').addEventListener('click',function(){ L.flt={artist:'',note:'',date:'',q:''}; renderList(L); });
   root.querySelectorAll('[data-sort]').forEach(function(b){
