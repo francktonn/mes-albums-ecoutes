@@ -438,8 +438,10 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .sg-h b{font:500 17px/1.3 var(--sans);overflow-wrap:anywhere}
 .sg-h .k{white-space:nowrap}
 .sg ol{list-style:none;margin:0;padding:0}
-.sg li button{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0;color:inherit}
+.sg li button{display:grid;grid-template-columns:2em 44px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0;color:inherit}
 .sg li button:hover .sn{text-decoration:underline;text-underline-offset:3px}
+.sg .sc{width:44px;height:44px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.sg .sc img{width:100%;height:100%;object-fit:cover;display:block}
 .sg .sr{font:400 12px var(--mono);color:var(--mute)}
 .sg li:nth-child(-n+3) .sr{color:var(--accent);font-weight:500}
 .sg .sn{font-size:15px;overflow-wrap:anywhere}
@@ -1477,7 +1479,8 @@ function renderList(L){
     g.rows.slice(0,cap).forEach(function(r,i){
       var li=document.createElement('li'), b=document.createElement('button'), mid=document.createElement('div'); b.type='button';
       mid.appendChild(el('div','sn',r.t)); mid.appendChild(el('div','sa',r.x.a.name||'(sans titre)'));
-      b.appendChild(el('span','sr',String(i+1))); b.appendChild(mid); b.appendChild(el('span','sv',fmt(r.n,r.n%1?2:0)));
+      var cv=el('span','sc'); if(r.x.a.cover){ var im=new Image(); im.alt=''; im.src=r.x.a.cover; cv.appendChild(im); }
+      b.appendChild(el('span','sr',String(i+1))); b.appendChild(cv); b.appendChild(mid); b.appendChild(el('span','sv',fmt(r.n,r.n%1?2:0)));
       b.addEventListener('click',function(){ L.pick(r.x); });
       li.appendChild(b); ol.appendChild(li);
     });
