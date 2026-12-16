@@ -370,6 +370,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
       <div class="actions">
         <button class="btn" id="addTrack">Ajouter un titre</button>
         <button class="btn" id="btnFind">Chercher les titres en ligne</button>
+        <button class="btn" id="btnRefresh">Mettre à jour les titres</button>
       </div>
       <div class="finder" id="finder" hidden>
         <div class="k" id="finderMsg" role="status"></div>
@@ -1513,12 +1514,18 @@ function newList(root,o){
 }
 /* copie des filtres et du tableau de « Mes albums », avant tout remplissage */
 $('#mList').innerHTML=$('#viewListe').innerHTML;
+(function(){
+  var seg=$('#viewListe .seg'), b=document.createElement('button'); b.type='button'; b.className='link'; b.id='btnRefreshAll'; b.style.marginLeft='16px';
+  b.textContent='Ajouter les « feat. » manquants'; b.title='Refait une recherche Spotify pour chaque album et complète les titres. Tes notes et ton top sont conservés.';
+  b.hidden=true; seg.parentNode.insertBefore(b,seg.nextSibling);
+  b.addEventListener('click',function(){ if(store&&store.kind==='cloud') refreshAll(b); });
+})();
 var myList=newList($('#viewListe'),{
   items:function(){ var r=[]; albums.forEach(function(a,id){ r.push({id:id,a:a,s:stats(a)}); }); return r; },
   pick:function(x){ openFiche(x.id); }, ready:function(){ return loaded; },
   none:'Aucun album. Ajoute le premier avec « Ajouter un album ».'
 });
-function renderListe(){ renderList(myList); }
+function renderListe(){ var b=$('#btnRefreshAll'); if(b) b.hidden=!(store&&store.kind==='cloud'); renderList(myList); }
 
 /* albums d'un profil */
 var memberTab='profil', memberReq='', memberName='', memberRows=null, memberSeq=0;
@@ -1896,6 +1903,59 @@ function apply(r){
       a.cover=c; queueSave(id); if(currentId===id) renderCover(a);
     }).catch(function(){ fmsg(done+' Pas de pochette trouvée : tu peux en choisir une toi-même.'); });
   }).catch(function(){ fmsg('Impossible de récupérer cette version. Essaie-en une autre.'); });
+}
+
+/* ---------- mise à jour des titres (feat.) d'albums déjà notés ---------- */
+function sameName(x,y){ var a=norm(x)||String(x).toLowerCase().trim(), b=norm(y)||String(y).toLowerCase().trim(); return a===b; }
+/* renvoie 'ok' (n titres changés), 'introuvable' ou 'different' */
+function refreshTitles(id){
+  var a=albums.get(id); if(!a||!a.tracks.length||!a.name) return Promise.resolve({st:'vide',n:0});
+  var first=String(a.artist||'').split(/\s*(?:,|&| x )\s*/i)[0];
+  return searchAlbums((a.name+' '+first).trim()).then(function(res){
+    var cands=res.filter(function(r){ return sameName(r.collectionName,a.name)&&(!first||norm(r.artistName).indexOf(norm(first))>=0); });
+    if(!cands.length) return {st:'introuvable',n:0};
+    cands.sort(function(x,y){ return Math.abs(x.trackCount-a.tracks.length)-Math.abs(y.trackCount-a.tracks.length); });
+    if(cands[0].trackCount!==a.tracks.length) return {st:'different',n:0};
+    return albumTracks(cands[0]).then(function(titles){
+      var byKey=new Map(); titles.forEach(function(t){ byKey.set(trackKey(t),t); });
+      var n=0;
+      a.tracks.forEach(function(t,i){
+        var nt=byKey.get(trackKey(t.t)); if(nt&&nt!==t.t){ t.t=nt; n++; }
+      });
+      if(n){ queueSave(id); if(currentId===id&&view==='fiche') renderFiche(); }
+      return {st:'ok',n:n};
+    });
+  });
+}
+function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+$('#btnRefresh').addEventListener('click',function(){
+  var id=currentId, b=$('#btnRefresh'); if(!id||b.disabled) return;
+  b.disabled=true; setStatus('Mise à jour des titres…');
+  refreshTitles(id).then(function(r){
+    setStatus(r.st==='ok'?(r.n?r.n+' titre'+(r.n>1?'s':'')+' mis à jour (notes et top conservés).':'Les titres sont déjà à jour.'):
+      r.st==='introuvable'?'Album introuvable sur Spotify : utilise « Chercher les titres en ligne ».':
+      'Le nombre de titres ne correspond pas : utilise « Chercher les titres en ligne ».',r.st!=='ok');
+  }).catch(function(e){ setStatus(why(e),true); }).then(function(){ b.disabled=false; });
+});
+var bulkBusy=false;
+function refreshAll(btn){
+  if(bulkBusy) return; bulkBusy=true;
+  var ids=[]; albums.forEach(function(a,id){ if(a.tracks.length&&a.name) ids.push(id); });
+  var done=0, changed=0, albumsChanged=0, skipped=[], stop=false, label=btn.textContent; btn.disabled=true;
+  function step(){
+    if(stop||done>=ids.length) return Promise.resolve();
+    var id=ids[done], a=albums.get(id);
+    btn.textContent='Mise à jour… '+(done+1)+'/'+ids.length;
+    return refreshTitles(id).then(function(r){
+      if(r.st==='ok'&&r.n){ changed+=r.n; albumsChanged++; } else if(r.st==='introuvable'||r.st==='different') skipped.push(a.name);
+    }).catch(function(e){
+      if(e&&(e.message==='quota'||e.message==='secrets'||e.message==='cle'||e.message==='connexion')){ stop=true; setStatus(why(e),true); } else skipped.push(a.name);
+    }).then(function(){ done++; return sleep(300); }).then(step);
+  }
+  step().then(function(){
+    btn.textContent=label; btn.disabled=false; bulkBusy=false;
+    if(!stop) setStatus(changed+' titre'+(changed>1?'s':'')+' mis à jour dans '+albumsChanged+' album'+(albumsChanged>1?'s':'')+(skipped.length?' · '+skipped.length+' ignoré'+(skipped.length>1?'s':'')+' : '+skipped.slice(0,5).join(', ')+(skipped.length>5?'…':''):'')+'.');
+  });
 }
 
 /* ---------- export / import ---------- */
