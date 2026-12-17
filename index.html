@@ -246,6 +246,8 @@ select:disabled{opacity:.5}
   <style>
 #viewFiche.locked .actions,#viewFiche.locked details.bulk,#viewFiche.locked .finder,#viewFiche.locked .coverbtn,#viewFiche.locked .tracks .x{display:none}
 #viewFiche.locked #cover{pointer-events:none}
+#viewFiche.singles .noS,#viewFiche.singles .tracks .ct,#viewFiche.singles .tracks th:nth-child(4),#viewFiche.singles #btnFind,#viewFiche.singles #btnRefresh{display:none}
+#viewAlbum.singles #alAvg,#viewAlbum.singles #alAvgLabel,#viewAlbum.singles .avg,#viewAlbum.singles #alTop,#viewAlbum.singles #alTop+*,#viewAlbum.singles #alClone,#viewAlbum.singles #alRows td:nth-child(4),#viewAlbum.singles thead th:nth-child(4){display:none}
 #viewFiche.locked .head input,#viewFiche.locked .tracks input{border-bottom-color:transparent;box-shadow:none;cursor:default}
   </style>
   <div style="padding-top:18px"><button class="link" id="ficheBack">← Mes albums</button><div class="k" id="addTitle">Nouvel album : écris tes notes et ton top, puis clique sur « Terminer ».</div></div>
@@ -306,12 +308,12 @@ select:disabled{opacity:.5}
         <input type="file" id="coverFile" accept="image/*" hidden>
       </div>
       <div>
-        <div class="k">Moyenne</div>
-        <div class="avg"><b id="avg">–</b><i>/10</i></div>
+        <div class="k noS">Moyenne</div>
+        <div class="avg noS"><b id="avg">–</b><i>/10</i></div>
         <div class="k" id="avgInfo"></div>
-        <label class="ldate"><span class="k">Écouté le</span><input type="date" id="listenDate" aria-label="Date d'écoute de l'album"></label>
+        <label class="ldate noS"><span class="k">Écouté le</span><input type="date" id="listenDate" aria-label="Date d'écoute de l'album"></label>
       </div>
-      <div>
+      <div class="noS">
         <div class="k">Mon top</div>
         <ol class="toplist" id="topList"></ol>
       </div>
@@ -434,6 +436,8 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{color:var(--text);background:var(--panel)}
 .sons{max-width:640px;margin-top:28px}
+.sfoot{margin:18px 0 0}
+.sfoot .btn{font-size:13px}
 .agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:26px 20px;margin-top:28px}
 .atile{display:block;width:100%;background:none;border:0;padding:0;text-align:left;color:inherit;min-width:0}
 .ap{aspect-ratio:1;background:var(--panel);border:1px solid var(--line);overflow:hidden;display:flex;align-items:center;justify-content:center;font:500 42px var(--mono);color:var(--mute)}
@@ -521,6 +525,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
     </tr></thead>
     <tbody data-f="rows"></tbody>
   </table>
+  <div class="sfoot" data-f="sfoot" hidden></div>
   <div class="agrid" data-f="agrid" hidden></div>
   <div class="sons" data-f="sons" hidden></div>
   <p data-f="empty" class="hint" hidden>Aucun album.</p>
@@ -667,13 +672,13 @@ function normalize(d){
   return {
     name:String(d.name||''), artist:String(d.artist||''), cover:typeof d.cover==='string'?d.cover:'',
     created:typeof d.created==='number'?d.created:0, rated:typeof d.rated==='number'?d.rated:0,
-    artistImg:typeof d.artistImg==='string'?d.artistImg:undefined,
+    artistImg:typeof d.artistImg==='string'?d.artistImg:undefined, singles:d.singles===true?true:undefined,
     tracks:tr.map(function(t){ t=t||{}; return {t:String(t.t||''), n:typeof t.n==='number'?t.n:null, top:typeof t.top==='number'?t.top:null}; })
   };
 }
 function stats(a){
   var ns=a.tracks.filter(function(t){return t.n!=null}).map(function(t){return t.n});
-  var avg=ns.length?ns.reduce(function(x,y){return x+y},0)/ns.length:null;
+  var avg=(ns.length&&!a.singles)?ns.reduce(function(x,y){return x+y},0)/ns.length:null;
   return {avg:avg, rated:ns.length, total:a.tracks.length};
 }
 function setStatus(txt,warn){ var s=$('#status'); s.textContent=txt; s.className=warn?'warn':''; }
@@ -734,17 +739,17 @@ function thumb(src){
   return thumbCache[src];
 }
 function buildShowcase(topIds){
-  var items=[]; albums.forEach(function(a,id){ var st=stats(a); if(st.rated) items.push({id:id,a:a,s:st,t:a.rated||a.created||0}); });
+  var items=[], sing=[]; albums.forEach(function(a,id){ var st=stats(a); if(!st.rated) return; var o={id:id,a:a,s:st,t:a.rated||a.created||0}; if(a.singles) sing.push(o); else items.push(o); });
   items.sort(function(x,y){ return y.t-x.t; });
   var topSrc=topIds.map(function(id){ var a=albums.get(id); return a?{id:id,a:a,s:stats(a),t:a.rated||a.created||0}:null; }).filter(Boolean);
   function snap(x){ return thumb(x.a.cover).then(function(c){ return {id:x.id,name:x.a.name,artist:x.a.artist,cover:c,avg:x.s.avg==null?null:Math.round(x.s.avg*100)/100,at:x.t}; }); }
   /* tous les albums notés sont partagés, plus ceux du top 4 */
   var shared={}, todo={};
-  topSrc.concat(items).forEach(function(x){ todo[x.id]=x; });
+  topSrc.concat(items,sing).forEach(function(x){ todo[x.id]=x; });
   var jobs=Object.keys(todo).map(function(id){
     var x=todo[id];
     return thumb(x.a.cover).then(function(c){
-      shared[id]={name:x.a.name,artist:x.a.artist,cover:x.a.cover||'',thumb:c,rated:x.t,avg:x.s.avg==null?null:Math.round(x.s.avg*100)/100,tracks:x.a.tracks.map(function(t){ return {t:t.t,n:t.n,top:t.top}; })};
+      shared[id]={name:x.a.name,artist:x.a.artist,singles:x.a.singles?true:undefined,cover:x.a.cover||'',thumb:c,rated:x.t,avg:x.s.avg==null?null:Math.round(x.s.avg*100)/100,tracks:x.a.tracks.map(function(t){ return {t:t.t,n:t.n,top:t.top}; })};
     });
   });
   return Promise.all(jobs).then(function(){ return Promise.all([Promise.all(topSrc.map(snap)),Promise.all(items.slice(0,6).map(snap))]); }).then(function(r){ return {top:r[0],recent:r[1],shared:shared}; });
@@ -785,6 +790,7 @@ function renderProfil(){
     var sel=document.createElement('select'); sel.setAttribute('aria-label','Album numéro '+(i+1)+' du top 4');
     var o0=el('option',null,'(aucun)'); o0.value=''; sel.appendChild(o0);
     sortedAlbums().forEach(function(x){
+      if(x.a.singles) return;
       var o=el('option',null,x.a.artist?x.a.name+' · '+x.a.artist:(x.a.name||'(sans titre)')); o.value=x.id;
       if(draft.topIds[i]===x.id) o.selected=true; sel.appendChild(o);
     });
@@ -820,7 +826,7 @@ function profileStore(sb,userId){
     deleteShared:function(id){ return sb.from('shared_albums').delete().eq('user_id',userId).eq('album_id',id).then(chk); },
     sharedAlbum:function(uid,aid){ return sb.from('shared_albums').select('data').eq('user_id',uid).eq('album_id',aid).maybeSingle().then(chk).then(function(r){ return r.data?r.data.data:null; }); },
     sharedCount:function(uid){ return sb.from('shared_albums').select('album_id',{count:'exact',head:true}).eq('user_id',uid).then(chk).then(function(r){ return r.count; }); },
-    sharedList:function(uid){ return sb.from('shared_albums').select('album_id,name:data->>name,artist:data->>artist,thumb:data->>thumb,rated:data->rated,tracks:data->tracks').eq('user_id',uid).then(chk).then(function(r){
+    sharedList:function(uid){ return sb.from('shared_albums').select('album_id,name:data->>name,artist:data->>artist,thumb:data->>thumb,singles:data->singles,rated:data->rated,tracks:data->tracks').eq('user_id',uid).then(chk).then(function(r){
       var rows=r.data||[], miss=rows.filter(function(x){ return !x.thumb; }).map(function(x){ return x.album_id; });
       if(!miss.length) return rows;
       /* albums partagés sans miniature : on reprend la pochette entière */
@@ -988,6 +994,7 @@ $('#feedGo').addEventListener('click',function(){ setView('profils'); });
 
 /* détail d'un album noté par quelqu'un */
 function openAlbum(uid,aid,snap,who){
+  $('#viewAlbum').classList.remove('singles');
   var avs=uid===myId?profile.avatar:avCache[uid];
   paintAvatar($('#alAv'),{avatar:avs||'',pseudo:who||'?'});
   albumBack=(view==='membre')?{v:'membre',id:uid,tab:memberTab}:{v:(view==='notifs'?'notifs':'accueil')};
@@ -1008,6 +1015,7 @@ function openAlbum(uid,aid,snap,who){
 }
 function renderAlbum(d){
   var tr=(Array.isArray(d.tracks)?d.tracks:[]).slice(0,100).map(function(t){ return {t:String(t&&t.t||''),n:(t&&typeof t.n==='number')?t.n:null,top:(t&&typeof t.top==='number')?t.top:null}; });
+  $('#viewAlbum').classList.toggle('singles',d.singles===true);
   var big=safeImg(d.cover);
   if(big){ var c=$('#alCover'); c.textContent=''; var im=new Image(); im.alt=''; im.src=big; c.appendChild(im); }
   else if(!$('#alCover').firstChild) $('#alCover').appendChild(el('span',null,'Pas de pochette'));
@@ -1112,9 +1120,9 @@ function renderCompare(){
   var who=memberName||'ce membre';
   if(!loaded){ box.appendChild(el('p','hint','Chargement de tes albums…')); return; }
   var tmap={}, common=[];
-  (memberRows||[]).forEach(function(x){ tmap[akey(x.a)]=x; });
+  (memberRows||[]).forEach(function(x){ if(!x.a.singles) tmap[akey(x.a)]=x; });
   myList.items().forEach(function(m){
-    if(!m.s.rated||m.s.avg==null) return;
+    if(m.a.singles||!m.s.rated||m.s.avg==null) return;
     var t=tmap[akey(m.a)]; if(t&&t.s.avg!=null) common.push({m:m,t:t,d:t.s.avg-m.s.avg});
   });
   if(!common.length){
@@ -1175,7 +1183,7 @@ function checkNotifs(){
     var newF=prev?fl.filter(function(id){ return !prev.has(id); }):[];
     myFollowing=new Set(fg);
     return Promise.all([newF.length?profileApi.byIds(newF):Promise.resolve([]),fg.length?profileApi.feed(fg):Promise.resolve([])]).then(function(x){
-      var mine={}; albums.forEach(function(a){ if(stats(a).rated) mine[akey(a)]=1; });
+      var mine={}; albums.forEach(function(a){ if(!a.singles&&stats(a).rated) mine[akey(a)]=1; });
       var have={}; notif.items.forEach(function(i){ have[i.id]=1; });
       var add=[], t0=Date.now();
       var seenF={}; x[0].forEach(function(u){ seenF[u.user_id]=1; avCache[u.user_id]=u.avatar||''; add.push({id:'f:'+u.user_id+':'+t0,k:'follow',t:t0,d:t0,uid:u.user_id,who:u.pseudo}); });
@@ -1216,7 +1224,7 @@ function drawNotifs(){
   var ul=$('#nList'), msg=$('#nMsg'); ul.textContent='';
   var items=notif?notif.items:[];
   msg.textContent=items.length?'':'Rien pour l\'instant. Tu seras prévenu ici quand quelqu\'un te suit ou note un album que tu as aussi noté.';
-  var mineBy={}; albums.forEach(function(a){ var st=stats(a); if(st.rated) mineBy[akey(a)]=st.avg; });
+  var mineBy={}; albums.forEach(function(a){ var st=stats(a); if(!a.singles&&st.rated) mineBy[akey(a)]=st.avg; });
   items.forEach(function(i){ ul.appendChild(notifItem(i,i.d>viewSeen,mineBy[i.key])); });
   if(notif&&view==='notifs'){ notif.seen=Date.now(); nSave(); paintNotifBadge(); }
 }
@@ -1359,6 +1367,7 @@ function updateDerived(){
   paintListenDate();
   var s=stats(a);
   $('#avg').textContent=fmt(s.avg,2);
+  if(a.singles){ $('#avgInfo').textContent=s.total?(s.rated+' note'+(s.rated>1?'s':'')+' sur '+plural(s.total,'single','singles')):'Aucun single : ajoute-en avec « Ajouter un titre ».'; return; }
   $('#avgInfo').textContent=s.total?(s.rated+' note'+(s.rated>1?'s':'')+' sur '+s.total+' titre'+(s.total>1?'s':'')):'Aucun titre';
   var counts={}; a.tracks.forEach(function(t){ if(t.top!=null) counts[t.top]=(counts[t.top]||0)+1; });
   var rows=$('#rows').rows;
@@ -1384,13 +1393,13 @@ $('#listenDate').addEventListener('change',function(e){
 function touch(){ updateDerived(); if(currentId) queueSave(currentId); }
 function renderMode(){
   var locked=ficheMode==='view', adding=ficheMode==='add';
-  $('#viewFiche').classList.toggle('locked',locked);
+  var ca=cur(); $('#viewFiche').classList.toggle('locked',locked); $('#viewFiche').classList.toggle('singles',!!(ca&&ca.singles));
   $('#ficheBack').hidden=adding; $('#addTitle').hidden=!adding;
   $('#albumLabel').hidden=adding; $('#albumSelect').hidden=adding;
   $('#btnEdit').textContent=locked?'Modifier':'Terminer';
   $('#btnDel').hidden=locked; $('#btnDel').textContent=adding?'Annuler l\'ajout':'Supprimer';
   $('#doneRow').hidden=!adding;
-  ['#albumName','#albumArtist'].forEach(function(q){ $(q).readOnly=locked; $(q).tabIndex=locked?-1:0; });
+  ['#albumName','#albumArtist'].forEach(function(q){ var ro=locked||(q==='#albumName'&&ca&&ca.singles); $(q).readOnly=ro; $(q).tabIndex=ro?-1:0; });
   $('#cover').tabIndex=locked?-1:0;
   paintListenDate();
 }
@@ -1451,6 +1460,11 @@ function renderList(L){
   var k=sort.key, d=sort.dir;
   arr.sort(function(x,y){
     var r;
+    /* les « Singles » passent toujours après les albums (après ceux du même artiste quand on trie par artiste) */
+    if(!!x.a.singles!==!!y.a.singles){
+      var sameArtist=String(x.a.artist||'').trim().toLowerCase()===String(y.a.artist||'').trim().toLowerCase();
+      if(k!=='artist'||sameArtist) return x.a.singles?1:-1;
+    }
     if(k==='avg') r=(x.s.avg==null?-1:x.s.avg)-(y.s.avg==null?-1:y.s.avg);
     else if(k==='count') r=x.s.total-y.s.total;
     else r=String(x.a[k]).localeCompare(String(y.a[k]),'fr',{sensitivity:'base'});
@@ -1476,7 +1490,7 @@ function renderList(L){
       var ip=ci<0?nv:nv.slice(0,ci), dp=ci<0?'':nv.slice(ci); if(ip==='10'){ ip='1'; dp='0'; }
       nn.appendChild(document.createTextNode(ip)); nn.appendChild(el('i',null,dp));
       li.appendChild(nn);
-      li.appendChild(el('span','tp',typeof t.top==='number'?'top '+t.top:''));
+      li.appendChild(el('span','tp',(typeof t.top==='number'&&!x.a.singles)?'top '+t.top:''));
       ul.appendChild(li);
     });
     sc.appendChild(ul); sub.appendChild(sc);
@@ -1512,11 +1526,11 @@ function renderList(L){
   /* en-tête d'un artiste (albums filtrés sur lui) */
   hd.textContent=''; hd.hidden=!(mode==='albums'&&flt.artist);
   if(!hd.hidden){
-    var ak=flt.artist.toLowerCase(), aalbs=all.filter(function(x){ return String(x.a.artist||'').trim().toLowerCase()===ak; });
+    var ak=flt.artist.toLowerCase(), aalbs=all.filter(function(x){ return String(x.a.artist||'').trim().toLowerCase()===ak&&!x.a.singles; });
     var avs=aalbs.map(function(x){ return x.s.avg; }).filter(function(v){ return v!=null; });
     var back=el('button','link back','‹ Tous les artistes'); back.type='button';
     back.addEventListener('click',function(){ L.flt.artist=''; L.mode='artistes'; renderList(L); window.scrollTo(0,0); });
-    hd.appendChild(back); hd.appendChild(apEl('ap',ak,flt.artist,aalbs));
+    hd.appendChild(back); hd.appendChild(apEl('ap',ak,flt.artist,all.filter(function(x){ return String(x.a.artist||'').trim().toLowerCase()===ak; })));
     var info=document.createElement('div'), msg=el('span','amsg');
     info.appendChild(el('h2',null,flt.artist));
     info.appendChild(el('div','am',plural(aalbs.length,'album','albums')+(avs.length?' · moyenne '+fmt(avs.reduce(function(a,b){ return a+b; },0)/avs.length,2)+' /10':'')));
@@ -1535,13 +1549,21 @@ function renderList(L){
     }
     hd.appendChild(info);
   }
+  /* pied de page de l'artiste : créer son album « Singles » s'il n'existe pas encore */
+  var sf=$f('sfoot'); sf.textContent=''; sf.hidden=true;
+  if(mode==='albums'&&flt.artist&&L.addSingles&&!all.some(function(x){ return x.a.singles&&String(x.a.artist||'').trim().toLowerCase()===flt.artist.toLowerCase(); })){
+    var sb2=el('button','btn','+ Ajouter l\'album « Singles » de '+flt.artist); sb2.type='button';
+    sb2.addEventListener('click',function(){ L.addSingles(flt.artist); });
+    sf.appendChild(sb2); sf.hidden=false;
+  }
   /* mode « Artistes » : une tuile carrée par artiste */
   if(art){
     gbox.textContent=''; $f('empty').hidden=true;
     var ag={};
     arr.forEach(function(x){
       var nm=String(x.a.artist||'').trim()||'Artiste inconnu', k=nm.toLowerCase(), g=ag[k]||(ag[k]={name:nm,k:k,albs:[]});
-      g.albs.push(x);
+      if(x.a.singles) g.sing=(g.sing||0)+x.s.rated; else g.albs.push(x);
+      (g.all=g.all||[]).push(x);
     });
     var gl=Object.keys(ag).map(function(k){ return ag[k]; });
     gl.forEach(function(g){ var v=g.albs.map(function(x){ return x.s.avg; }).filter(function(n){ return n!=null; }); g.avg=v.length?v.reduce(function(a,b){ return a+b; },0)/v.length:null; });
@@ -1549,9 +1571,9 @@ function renderList(L){
     if(!gl.length){ gbox.appendChild(el('p','hint',all.length?'Aucun artiste ne correspond aux filtres.':L.none)); return; }
     gl.forEach(function(g){
       var b=document.createElement('button'); b.type='button'; b.className='atile';
-      b.appendChild(apEl('ap',g.k,g.name,g.albs)); b.appendChild(el('div','an',g.name));
-      b.appendChild(el('div','am',plural(g.albs.length,'album','albums')+(g.avg!=null?' · '+fmt(g.avg,2):'')));
-      b.addEventListener('click',function(){ L.flt.artist=(g.name==='Artiste inconnu'&&!g.albs[0].a.artist)?'':g.name; L.mode='albums'; renderList(L); window.scrollTo(0,0); });
+      b.appendChild(apEl('ap',g.k,g.name,g.all)); b.appendChild(el('div','an',g.name));
+      b.appendChild(el('div','am',(g.albs.length?plural(g.albs.length,'album','albums')+(g.avg!=null?' · '+fmt(g.avg,2):''):'Singles')+(g.albs.length&&g.sing?' + singles':'')));
+      b.addEventListener('click',function(){ L.flt.artist=(g.name==='Artiste inconnu'&&!g.all[0].a.artist)?'':g.name; L.mode='albums'; renderList(L); window.scrollTo(0,0); });
       gbox.appendChild(b);
     });
     return;
@@ -1594,7 +1616,7 @@ function renderList(L){
 }
 function newList(root,o){
   var L={root:root,items:o.items,pick:o.pick,ready:o.ready,none:o.none};
-  L.mode=L.mode||o.mode||'albums'; L.setArtistPhoto=o.setArtistPhoto; L.findArtistPhoto=o.findArtistPhoto;
+  L.mode=L.mode||o.mode||'albums'; L.setArtistPhoto=o.setArtistPhoto; L.addSingles=o.addSingles; L.findArtistPhoto=o.findArtistPhoto;
   L.reset=function(){ L.flt={artist:'',note:'',date:'',q:''}; L.sort={key:'avg',dir:-1}; L.open=new Set(); };
   L.reset();
   ['artist','note','date'].forEach(function(k){ root.querySelector('[data-f="'+k+'"]').addEventListener('change',function(e){ L.flt[k]=e.target.value; renderList(L); }); });
@@ -1653,6 +1675,7 @@ function autoArtistPhotos(){
 }
 var myList=newList($('#viewListe'),{
   mode:'artistes',
+  addSingles:function(name){ openSingles(name); },
   setArtistPhoto:function(name,img){ storeArtistPhoto(name,img); },
   findArtistPhoto:function(name){ return fetchArtistPhoto(name).then(function(img){ if(!img) return false; storeArtistPhoto(name,img); shareArtistPhoto(name,img); return true; }); },
   items:function(){ var r=[]; albums.forEach(function(a,id){ r.push({id:id,a:a,s:stats(a)}); }); return r; },
@@ -1672,14 +1695,14 @@ var theirList=newList($('#mList'),{
   ready:function(){ return true; }, none:'Aucun album noté pour l\'instant.'
 });
 function sharedItem(r){
-  var a=normalize({name:r.name,artist:r.artist,tracks:Array.isArray(r.tracks)?r.tracks.slice(0,100):[],rated:Number(r.rated)||0,cover:safeImg(r.thumb)});
+  var a=normalize({name:r.name,artist:r.artist,singles:r.singles===true,tracks:Array.isArray(r.tracks)?r.tracks.slice(0,100):[],rated:Number(r.rated)||0,cover:safeImg(r.thumb)});
   return {id:r.album_id,a:a,s:stats(a)};
 }
 /* historique : calendrier mensuel, une pochette par jour noté */
 var histFor=null, histY=0, histM=0;
 function renderHistory(){
   var box=$('#mHisto'); box.textContent='';
-  var items=theirList.items().map(function(x){ return {x:x,t:x.a.rated||x.a.created||0}; }).filter(function(i){ return i.t; }).sort(function(a,b){ return b.t-a.t; });
+  var items=theirList.items().map(function(x){ return {x:x,t:x.a.rated||x.a.created||0}; }).filter(function(i){ return i.t&&!i.x.a.singles; }).sort(function(a,b){ return b.t-a.t; });
   if(!items.length){ box.appendChild(el('p','hint','Aucun album noté pour l\'instant.')); return; }
   var now=new Date();
   if(histFor!==memberReq){ histFor=memberReq; var d0=new Date(items[0].t); histY=d0.getFullYear(); histM=d0.getMonth(); }
@@ -1773,7 +1796,7 @@ function showMemberTab(tab){
   msg.textContent=memberRows?'':'Chargement…'; draw(!!memberRows);
   profileApi.sharedList(uid).then(function(rows){
     if(seq!==memberSeq||uid!==memberReq) return;
-    memberRows=rows.map(sharedItem).filter(function(x){ return x.s.rated; }); setMemberCount(memberRows.length);
+    memberRows=rows.map(sharedItem).filter(function(x){ return x.s.rated; }); setMemberCount(memberRows.filter(function(x){ return !x.a.singles; }).length);
     msg.textContent=''; draw(true);
   }).catch(function(){ if(seq===memberSeq&&!memberRows) msg.textContent='Albums indisponibles pour l\'instant.'; });
 }
@@ -1785,8 +1808,8 @@ $('#mCompare').addEventListener('click',function(){ showMemberTab('comparer'); w
 function resetFiche(){ $('#delConfirm').hidden=true; $('#finder').hidden=true; $('#finderConfirm').hidden=true; pending=null; }
 function openFiche(id){ if(id===addingId) addingId=null; currentId=id; ficheMode='view'; rememberLast(); resetFiche(); setView('fiche'); window.scrollTo(0,0); }
 function openAdd(id){ addingId=id; setView('ajout'); window.scrollTo(0,0); }
-function ratedCount(){ var n=0; albums.forEach(function(a){ if(stats(a).rated) n++; }); return n; }
-function updateCounts(){ var n=albums.size; $('#tabListeN').textContent=(loaded&&n)?String(n):''; }
+function ratedCount(){ var n=0; albums.forEach(function(a){ if(!a.singles&&stats(a).rated) n++; }); return n; }
+function updateCounts(){ var n=0; albums.forEach(function(a){ if(!a.singles) n++; }); $('#tabListeN').textContent=(loaded&&n)?String(n):''; }
 function setMemberCount(n){ $('#mAlbumCount').textContent=n==null?'':plural(n,'album','albums')+' · '; $('#mTabAlbumsN').textContent=n==null?'':String(n); }
 function renderAll(){ updateCounts(); renderSelect(); renderFiche(); if(view==='liste') renderListe(); }
 function setView(v){
@@ -1842,6 +1865,13 @@ function start(s){
 
 /* ---------- actions ---------- */
 function blank(name,artist){ return {name:name,artist:artist,cover:'',tracks:[],created:Date.now(),rated:0}; }
+/* « Singles » : un album spécial par artiste, sans moyenne ni top, toujours en dernier */
+function findSingles(artist){ var k=String(artist||'').trim().toLowerCase(), f=null; albums.forEach(function(a,id){ if(!f&&a.singles&&String(a.artist||'').trim().toLowerCase()===k) f=id; }); return f; }
+function openSingles(artist){
+  var id=findSingles(artist);
+  if(!id){ id=newId(); var a=blank('Singles',String(artist||'').trim()); a.singles=true; albums.set(id,a); loaded=true; flush(id); }
+  openFiche(id); ficheMode='edit'; resetFiche(); renderFiche();
+}
 $('#newForm').addEventListener('submit',function(e){
   e.preventDefault();
   var name=$('#newName').value.trim(); if(!name) return;
@@ -2043,7 +2073,7 @@ function apply(r){
 function sameName(x,y){ var a=norm(x)||String(x).toLowerCase().trim(), b=norm(y)||String(y).toLowerCase().trim(); return a===b; }
 /* renvoie 'ok' (n titres changés), 'introuvable' ou 'different' */
 function refreshTitles(id){
-  var a=albums.get(id); if(!a||!a.tracks.length||!a.name) return Promise.resolve({st:'vide',n:0});
+  var a=albums.get(id); if(!a||a.singles||!a.tracks.length||!a.name) return Promise.resolve({st:'vide',n:0});
   var first=String(a.artist||'').split(/\s*(?:,|&| x )\s*/i)[0];
   return searchAlbums((a.name+' '+first).trim()).then(function(res){
     var cands=res.filter(function(r){ return sameName(r.collectionName,a.name)&&(!first||norm(r.artistName).indexOf(norm(first))>=0); });
@@ -2074,7 +2104,7 @@ $('#btnRefresh').addEventListener('click',function(){
 var bulkBusy=false;
 function refreshAll(btn){
   if(bulkBusy) return; bulkBusy=true;
-  var ids=[]; albums.forEach(function(a,id){ if(a.tracks.length&&a.name) ids.push(id); });
+  var ids=[]; albums.forEach(function(a,id){ if(!a.singles&&a.tracks.length&&a.name) ids.push(id); });
   var done=0, changed=0, albumsChanged=0, skipped=[], stop=false, label=btn.textContent; btn.disabled=true;
   function step(){
     if(stop||done>=ids.length) return Promise.resolve();
