@@ -434,6 +434,23 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{color:var(--text);background:var(--panel)}
 .sons{max-width:640px;margin-top:28px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:26px 20px;margin-top:28px}
+.atile{display:block;width:100%;background:none;border:0;padding:0;text-align:left;color:inherit;min-width:0}
+.ap{aspect-ratio:1;background:var(--panel);border:1px solid var(--line);overflow:hidden;display:flex;align-items:center;justify-content:center;font:500 42px var(--mono);color:var(--mute)}
+.ap img{width:100%;height:100%;object-fit:cover;display:block}
+.atile:hover .an{text-decoration:underline;text-underline-offset:3px}
+.atile:hover .ap{border-color:var(--text)}
+.an{margin-top:10px;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.am{margin-top:3px;font:400 12px var(--mono);color:var(--mute)}
+.ahead{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;margin:24px 0 6px}
+.ahead .back{flex:1 1 100%;text-align:left;margin-bottom:12px}
+.ahead .ap{width:104px;height:104px;font-size:34px;flex:none}
+.ahead h2{margin:0;font:500 24px/1.2 var(--sans);overflow-wrap:anywhere}
+.ahead .am{margin:6px 0 12px;font-size:13px}
+.ahead .acts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+.ahead .acts .link,.ahead .acts label{font:400 13px var(--mono);cursor:pointer}
+.ahead .amsg{font:400 12px var(--mono);color:var(--mute)}
+@media (max-width:640px){.agrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}.ahead .ap{width:84px;height:84px}.ahead h2{font-size:20px}}
 .sg{margin:0 0 34px}
 .sg-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:1px solid var(--text);padding-bottom:8px;margin-bottom:2px}
 .sg-h b{font:500 17px/1.3 var(--sans);overflow-wrap:anywhere}
@@ -483,7 +500,8 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
 }
 </style>
 <section id="viewListe" hidden>
-  <div class="seg" role="group" aria-label="Affichage"><button type="button" data-f="mode" data-m="albums" aria-pressed="true">Albums</button><button type="button" data-f="mode" data-m="sons" aria-pressed="false">Top des sons</button></div>
+  <div class="seg" role="group" aria-label="Affichage"><button type="button" data-f="mode" data-m="artistes" aria-pressed="false">Artistes</button><button type="button" data-f="mode" data-m="albums" aria-pressed="true">Albums</button><button type="button" data-f="mode" data-m="sons" aria-pressed="false">Top des sons</button></div>
+  <div class="ahead" data-f="ahead" hidden></div>
   <div class="flt">
     <label class="fq"><span class="k">Recherche</span><input class="srch" type="search" data-f="q" placeholder="Titre ou artiste" aria-label="Rechercher un album" autocomplete="off" spellcheck="false"></label>
     <label><span class="k">Artiste</span><select data-f="artist"></select></label>
@@ -503,6 +521,7 @@ details.bulk textarea:focus{outline:0;border-color:var(--mute)}
     </tr></thead>
     <tbody data-f="rows"></tbody>
   </table>
+  <div class="agrid" data-f="agrid" hidden></div>
   <div class="sons" data-f="sons" hidden></div>
   <p data-f="empty" class="hint" hidden>Aucun album.</p>
 </section>
@@ -648,6 +667,7 @@ function normalize(d){
   return {
     name:String(d.name||''), artist:String(d.artist||''), cover:typeof d.cover==='string'?d.cover:'',
     created:typeof d.created==='number'?d.created:0, rated:typeof d.rated==='number'?d.rated:0,
+    artistImg:typeof d.artistImg==='string'?d.artistImg:undefined,
     tracks:tr.map(function(t){ t=t||{}; return {t:String(t.t||''), n:typeof t.n==='number'?t.n:null, top:typeof t.top==='number'?t.top:null}; })
   };
 }
@@ -772,11 +792,11 @@ function renderProfil(){
     d.appendChild(sel); box.appendChild(d);
   }
 }
-function squareAvatar(file){
+function squareAvatar(file,size){
   return new Promise(function(res,rej){
     var img=new Image(), url=URL.createObjectURL(file);
     img.onload=function(){
-      var S=160, m=Math.min(img.width,img.height), c=document.createElement('canvas'); c.width=S; c.height=S;
+      var S=size||160, m=Math.min(img.width,img.height), c=document.createElement('canvas'); c.width=S; c.height=S;
       c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,S,S);
       URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg',0.85));
     };
@@ -1384,6 +1404,29 @@ function renderFiche(){
   if(document.activeElement!==ar) ar.value=a.artist;
   renderCover(a); buildRows(a); updateDerived();
 }
+/* ---------- photos d'artistes partagées (table artist_photos), visibles par tous les membres ---------- */
+var apCache={}, apLoading={}, apBroken=false;
+function apKey(name){ var n=String(name||'').trim(); return norm(n)||n.toLowerCase(); }
+function sharedPhoto(name){ return apCache[apKey(name)]||''; }
+function ensureSharedPhotos(names,done){
+  if(apBroken||typeof sb==='undefined'||!store||store.kind!=='cloud') return;
+  var miss=[]; names.forEach(function(n){ var k=apKey(n); if(k&&!(k in apCache)&&!apLoading[k]&&miss.indexOf(k)<0) miss.push(k); });
+  if(!miss.length){ if(done) done(false); return; }
+  miss.forEach(function(k){ apLoading[k]=1; });
+  var chunks=[]; for(var i=0;i<miss.length;i+=40) chunks.push(miss.slice(i,i+40));
+  Promise.all(chunks.map(function(ch){
+    return sb.from('artist_photos').select('key,image').in('key',ch).then(function(r){
+      if(r.error) throw r.error;
+      var got={}; (r.data||[]).forEach(function(x){ got[x.key]=1; apCache[x.key]=safeImg(x.image)||''; });
+      ch.forEach(function(k){ if(!got[k]) apCache[k]=''; });
+    });
+  })).then(function(){ if(done) done(true); }).catch(function(){ apBroken=true; }).then(function(){ miss.forEach(function(k){ delete apLoading[k]; }); });
+}
+function shareArtistPhoto(name,img){
+  var k=apKey(name); if(!img||!k||apBroken||typeof sb==='undefined') return Promise.resolve();
+  apCache[k]=img;
+  return sb.from('artist_photos').upsert({key:k,name:String(name).slice(0,120),image:img},{onConflict:'key',ignoreDuplicates:true}).then(function(){}).catch(function(){});
+}
 function renderList(L){
   var $f=function(n){ return L.root.querySelector('[data-f="'+n+'"]'); };
   var flt=L.flt, sort=L.sort, openRows=L.open, all=L.items(), arr=[];
@@ -1454,10 +1497,65 @@ function renderList(L){
     tr.appendChild(el('td','m',fmt(x.s.avg,2)));
     tb.appendChild(tr); tb.appendChild(sub);
   });
-  /* mode « Top des sons » : classement des titres notés, par artiste */
-  var son=L.mode==='sons', sbox=$f('sons');
-  L.root.querySelector('table.list').hidden=son; sbox.hidden=!son;
-  L.root.querySelectorAll('[data-f="mode"]').forEach(function(b){ b.setAttribute('aria-pressed',b.dataset.m===(son?'sons':'albums')); });
+  /* photos d'artistes : la première photo trouvée parmi les albums d'un artiste */
+  var photoBy={}; all.forEach(function(x){ var k=String(x.a.artist||'').trim().toLowerCase(); if(k&&!photoBy[k]&&x.a.artistImg) photoBy[k]=x.a.artistImg; });
+  function apEl(cls,k,name,albs){
+    var d=el('div',cls), src=safeImg(photoBy[k])||safeImg(sharedPhoto(name));
+    if(!src){ var best=albs.filter(function(x){ return x.a.cover; }).sort(function(p,q){ return (q.s.avg||0)-(p.s.avg||0); })[0]; if(best) src=best.a.cover; }
+    if(src){ var im=new Image(); im.alt=''; im.src=src; d.appendChild(im); } else d.textContent=((String(name).trim().match(/[A-Za-zÀ-ÿ0-9]/)||['?'])[0]).toUpperCase();
+    return d;
+  }
+  ensureSharedPhotos(list,function(changed){ if(changed&&L.root.offsetParent!==null) renderList(L); if(changed&&L===myList) autoArtistPhotos(); });
+  var mode=L.mode||'albums', son=mode==='sons', art=mode==='artistes', sbox=$f('sons'), gbox=$f('agrid'), hd=$f('ahead');
+  L.root.querySelector('table.list').hidden=mode!=='albums'; sbox.hidden=!son; gbox.hidden=!art;
+  L.root.querySelectorAll('[data-f="mode"]').forEach(function(b){ b.setAttribute('aria-pressed',b.dataset.m===mode); });
+  /* en-tête d'un artiste (albums filtrés sur lui) */
+  hd.textContent=''; hd.hidden=!(mode==='albums'&&flt.artist);
+  if(!hd.hidden){
+    var ak=flt.artist.toLowerCase(), aalbs=all.filter(function(x){ return String(x.a.artist||'').trim().toLowerCase()===ak; });
+    var avs=aalbs.map(function(x){ return x.s.avg; }).filter(function(v){ return v!=null; });
+    var back=el('button','link back','‹ Tous les artistes'); back.type='button';
+    back.addEventListener('click',function(){ L.flt.artist=''; L.mode='artistes'; renderList(L); window.scrollTo(0,0); });
+    hd.appendChild(back); hd.appendChild(apEl('ap',ak,flt.artist,aalbs));
+    var info=document.createElement('div'), msg=el('span','amsg');
+    info.appendChild(el('h2',null,flt.artist));
+    info.appendChild(el('div','am',plural(aalbs.length,'album','albums')+(avs.length?' · moyenne '+fmt(avs.reduce(function(a,b){ return a+b; },0)/avs.length,2)+' /10':'')));
+    if(L.setArtistPhoto){
+      var acts=el('div','acts'), lab=document.createElement('label'), fi=document.createElement('input');
+      lab.textContent='Changer la photo'; lab.style.textDecoration='underline'; lab.style.textUnderlineOffset='3px'; fi.type='file'; fi.accept='image/*'; fi.hidden=true; lab.appendChild(fi);
+      fi.addEventListener('change',function(){ var f=fi.files&&fi.files[0]; fi.value=''; if(!f||!/^image\//.test(f.type)) return; squareAvatar(f,240).then(function(d){ L.setArtistPhoto(flt.artist,d); renderList(L); }).catch(function(){ msg.textContent='Image illisible.'; }); });
+      acts.appendChild(lab);
+      if(L.findArtistPhoto){
+        var sp=el('button','link','Retrouver sur Spotify'); sp.type='button';
+        sp.addEventListener('click',function(){ sp.disabled=true; msg.textContent='Recherche…'; L.findArtistPhoto(flt.artist).then(function(ok){ if(ok) renderList(L); else { msg.textContent='Aucune photo trouvée.'; sp.disabled=false; } }).catch(function(e){ msg.textContent=why(e); sp.disabled=false; }); });
+        acts.appendChild(sp);
+      }
+      if(photoBy[ak]){ var rm=el('button','link','Retirer'); rm.type='button'; rm.addEventListener('click',function(){ L.setArtistPhoto(flt.artist,''); renderList(L); }); acts.appendChild(rm); }
+      acts.appendChild(msg); info.appendChild(acts);
+    }
+    hd.appendChild(info);
+  }
+  /* mode « Artistes » : une tuile carrée par artiste */
+  if(art){
+    gbox.textContent=''; $f('empty').hidden=true;
+    var ag={};
+    arr.forEach(function(x){
+      var nm=String(x.a.artist||'').trim()||'Artiste inconnu', k=nm.toLowerCase(), g=ag[k]||(ag[k]={name:nm,k:k,albs:[]});
+      g.albs.push(x);
+    });
+    var gl=Object.keys(ag).map(function(k){ return ag[k]; });
+    gl.forEach(function(g){ var v=g.albs.map(function(x){ return x.s.avg; }).filter(function(n){ return n!=null; }); g.avg=v.length?v.reduce(function(a,b){ return a+b; },0)/v.length:null; });
+    gl.sort(function(a,b){ return (b.avg==null?-1:b.avg)-(a.avg==null?-1:a.avg)||a.name.localeCompare(b.name,'fr',{sensitivity:'base'}); });
+    if(!gl.length){ gbox.appendChild(el('p','hint',all.length?'Aucun artiste ne correspond aux filtres.':L.none)); return; }
+    gl.forEach(function(g){
+      var b=document.createElement('button'); b.type='button'; b.className='atile';
+      b.appendChild(apEl('ap',g.k,g.name,g.albs)); b.appendChild(el('div','an',g.name));
+      b.appendChild(el('div','am',plural(g.albs.length,'album','albums')+(g.avg!=null?' · '+fmt(g.avg,2):'')));
+      b.addEventListener('click',function(){ L.flt.artist=(g.name==='Artiste inconnu'&&!g.albs[0].a.artist)?'':g.name; L.mode='albums'; renderList(L); window.scrollTo(0,0); });
+      gbox.appendChild(b);
+    });
+    return;
+  }
   if(!son) return;
   sbox.textContent=''; $f('empty').hidden=true;
   var groups={};
@@ -1496,11 +1594,11 @@ function renderList(L){
 }
 function newList(root,o){
   var L={root:root,items:o.items,pick:o.pick,ready:o.ready,none:o.none};
-  L.mode=L.mode||'albums';
+  L.mode=L.mode||o.mode||'albums'; L.setArtistPhoto=o.setArtistPhoto; L.findArtistPhoto=o.findArtistPhoto;
   L.reset=function(){ L.flt={artist:'',note:'',date:'',q:''}; L.sort={key:'avg',dir:-1}; L.open=new Set(); };
   L.reset();
   ['artist','note','date'].forEach(function(k){ root.querySelector('[data-f="'+k+'"]').addEventListener('change',function(e){ L.flt[k]=e.target.value; renderList(L); }); });
-  root.querySelectorAll('[data-f="mode"]').forEach(function(b){ b.addEventListener('click',function(){ L.mode=b.dataset.m; renderList(L); }); });
+  root.querySelectorAll('[data-f="mode"]').forEach(function(b){ b.addEventListener('click',function(){ L.mode=b.dataset.m; if(L.mode==='artistes') L.flt.artist=''; renderList(L); }); });
   var qi=root.querySelector('[data-f="q"]'); if(qi) qi.addEventListener('input',function(e){ L.flt.q=e.target.value; renderList(L); });
   root.querySelector('[data-f="reset"]').addEventListener('click',function(){ L.flt={artist:'',note:'',date:'',q:''}; renderList(L); });
   root.querySelectorAll('[data-sort]').forEach(function(b){
@@ -1520,12 +1618,48 @@ $('#mList').innerHTML=$('#viewListe').innerHTML;
   b.hidden=true; seg.parentNode.insertBefore(b,seg.nextSibling);
   b.addEventListener('click',function(){ if(store&&store.kind==='cloud') refreshAll(b); });
 })();
+function artistIds(name){ var k=String(name||'').trim().toLowerCase(), ids=[]; albums.forEach(function(a,id){ if(String(a.artist||'').trim().toLowerCase()===k) ids.push(id); }); return ids; }
+function storeArtistPhoto(name,img){ artistIds(name).forEach(function(id){ albums.get(id).artistImg=img; queueSave(id); }); }
+function fetchArtistPhoto(name){
+  var first=String(name||'').split(/\s*(?:,|&| x )\s*/i)[0];
+  return call({action:'artist',name:first}).then(function(d){
+    if(!d||!d.image) return '';
+    return fetch(d.image).then(function(r){ if(!r.ok) throw new Error('image'); return r.blob(); }).then(function(b){ return squareAvatar(b,240); });
+  });
+}
+var autoArtistRun=false, autoArtistSeen={};
+function noneKey(){ return 'journal-ecoute-artist-none-'+myId; }
+function noneSet(){ try{ return JSON.parse(localStorage.getItem(noneKey())||'{}')||{}; }catch(e){ return {}; } }
+function autoArtistPhotos(){
+  if(autoArtistRun||apBroken||!loaded||!store||store.kind!=='cloud') return;
+  var m={}; albums.forEach(function(a){ var n=String(a.artist||'').trim(); if(n&&!m[apKey(n)]) m[apKey(n)]={name:n,own:!!a.artistImg}; else if(n&&a.artistImg) m[apKey(n)].own=true; });
+  var names=Object.keys(m).map(function(k){ return m[k].name; });
+  autoArtistRun=true;
+  ensureSharedPhotos(names,function(){
+    var none=noneSet();
+    var keys=Object.keys(m).filter(function(k){ return apCache[k]===''&&!m[k].own&&!autoArtistSeen[k]&&!none[k]; }).slice(0,40);
+    if(!keys.length){ autoArtistRun=false; return; }
+    (function next(i){
+      if(i>=keys.length){ autoArtistRun=false; return; }
+      var k=keys[i]; autoArtistSeen[k]=1;
+      fetchArtistPhoto(m[k].name).then(function(img){
+        if(img) return shareArtistPhoto(m[k].name,img).then(function(){ if(view==='liste') renderList(myList); });
+        var nn=noneSet(); nn[k]=1; try{ localStorage.setItem(noneKey(),JSON.stringify(nn)); }catch(e){}
+      }).then(function(){ return 0; },function(e){ return (e&&(e.message==='quota'||e.message==='secrets'||e.message==='cle'||e.message==='connexion'))?1:0; })
+        .then(function(stop){ if(stop){ autoArtistRun=false; return; } return sleep(400).then(function(){ next(i+1); }); });
+    })(0);
+  });
+  if(!names.length) autoArtistRun=false;
+}
 var myList=newList($('#viewListe'),{
+  mode:'artistes',
+  setArtistPhoto:function(name,img){ storeArtistPhoto(name,img); },
+  findArtistPhoto:function(name){ return fetchArtistPhoto(name).then(function(img){ if(!img) return false; storeArtistPhoto(name,img); shareArtistPhoto(name,img); return true; }); },
   items:function(){ var r=[]; albums.forEach(function(a,id){ r.push({id:id,a:a,s:stats(a)}); }); return r; },
   pick:function(x){ openFiche(x.id); }, ready:function(){ return loaded; },
   none:'Aucun album. Ajoute le premier avec « Ajouter un album ».'
 });
-function renderListe(){ var b=$('#btnRefreshAll'); if(b) b.hidden=!(store&&store.kind==='cloud'); renderList(myList); }
+function renderListe(){ var b=$('#btnRefreshAll'); if(b) b.hidden=!(store&&store.kind==='cloud'); renderList(myList); autoArtistPhotos(); }
 
 /* albums d'un profil */
 var memberTab='profil', memberReq='', memberName='', memberRows=null, memberSeq=0;
